@@ -1,8 +1,26 @@
-# Welcome to your Expo app 👋
+# SportPals
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Find and organize pickup games near you. Browse a live map of upcoming games and
+tournaments, join with one tap, chat with the group, and run single-elimination
+brackets.
 
-## Get started
+Built with Expo SDK 57 (Expo Router), React Native Firebase (Auth, Firestore,
+Storage) and Mapbox (`@rnmapbox/maps`).
+
+## Features
+
+- **Live map**: games and tournaments update in real time. Games at the same spot
+  share one marker with a count; filter by sport; "in view" list sorted by start time.
+- **Hosting**: pick a spot from popular locations or drop a pin anywhere (with place
+  search), schedule up to two weeks out, set duration, roster size, notes and tags.
+- **Game details**: live status (open / starting soon / happening now / full), host,
+  who's playing, distance and directions, share link, group chat for players.
+- **Tournaments**: solo or team sign-up, balanced auto-teams, brackets of 2–16
+  teams with byes, organizer result reporting, champion banner.
+- **Profile**: upcoming / recent games, tournaments, stats, bio, favorite sports,
+  photo or preset avatars.
+
+## Setup
 
 1. Install dependencies
 
@@ -10,47 +28,55 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
-2. Start the app
+2. Environment: create `.env` with your Mapbox **public** token
 
    ```bash
-   npx expo start
+   EXPO_PUBLIC_MAPBOX_TOKEN=pk.xxx
    ```
 
-In the output, you'll find options to open the app in a
+   Mapbox no longer requires a secret download token to build. If you have one,
+   provide it through the `RNMAPBOX_MAPS_DOWNLOAD_TOKEN` environment variable
+   (never in `app.json`); the Android build reads it from there automatically.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+3. Firebase: `google-services.json` (Android) and, for iOS, `GoogleService-Info.plist`.
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+4. Deploy the security rules (requires the Firebase CLI):
 
-## Get a fresh project
+   ```bash
+   firebase deploy --only firestore:rules,storage
+   ```
 
-When you're ready, run:
+5. Build a development client (the app uses native modules, so Expo Go won't work):
 
-```bash
-npm run reset-project
+   ```bash
+   npm run android   # or: npm run ios
+   ```
+
+   Then `npm start` for subsequent runs.
+
+## Scripts
+
+| Script              | What it does                     |
+| ------------------- | -------------------------------- |
+| `npm start`         | Start Metro for the dev client   |
+| `npm run android`   | Build and run on Android         |
+| `npm run ios`       | Build and run on iOS             |
+| `npm run typecheck` | Type-check the project           |
+
+## Project layout
+
 ```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+app/                 Expo Router routes (screens)
+  (auth)/            login, signup
+  game-chat/         per-game group chat
+  tournament/        tournament details & bracket
+src/
+  components/        UI grouped by feature (games, map, search, tournaments, ui)
+  hooks/             live data, location, debounce, etc.
+  lib/               Firebase / Mapbox data access
+  store/             auth context
+  types/             shared TypeScript types
+  utils/             pure helpers (bracket, team assignment, dates, geo)
+firestore.rules      Firestore security rules
+storage.rules        Storage security rules
+```

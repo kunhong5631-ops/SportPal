@@ -1,0 +1,412 @@
+import { Ionicons } from "@expo/vector-icons";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import CreateGameForm from "../../components/games/CreateGameForm";
+import GameDetailsSheet from "../../components/games/GameDetailsSheet";
+import GameListBottomSheet from "../../components/games/GameListBottomSheet";
+import GameMapView, { MapViewHandle } from "../../components/map/MapView";
+import MarkerCluster from "../../components/map/MarkerCluster";
+import UserLocationPuck from "../../components/map/UserLocationPuck";
+import SearchBar from "../../components/search/SearchBar";
+import SearchResultsList from "../../components/search/SearchResultsList";
+import SportFilterBar from "../../components/search/SportFilterBar";
+import CreateTournamentForm from "../../components/tournaments/CreateTournamentForm";
+import CreateGameFAB from "../../components/ui/CreateGameFAB";
+import ProfileButton from "../../components/ui/ProfileButton";
+import { useGames, useTournaments } from "../../hooks/useGames";
+import { useNow } from "../../hooks/useNow";
+import { locateUser, useUserLocation } from "../../hooks/useUserLocation";
+import { useAuth } from "../../store/AuthContext";
+import { Game, Sport } from "../../types/game";
+import { LngLat, MapBounds, SpotLocation } from "../../types/map";
+import { Tournament } from "../../types/tournament";
+import { COLORS, DEFAULT_CENTER } from "../../utils/constants";
+import { isGameOver } from "../../utils/gameStatus";
+import { isWithinBounds } from "../../utils/geo";
+import { groupBySpot, SpotGroup } from "../../utils/spots";
+
+type Sheet = "details" | "list" | "createGame" | "createTournament" | null;
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+export default function MapScreen() {
+  const insets = useSafeAreaInsets();
+  const { user, profile } = useAuth();
+  const now = useNow();
+  const userLocation = useUserLocation();
+  const { items: games, loading: gamesLoading, error: gamesError } = useGames();
+  const { items: tournaments } = useTournaments();
+  const { gameId: linkedGameId } = useLocalSearchParams<{ gameId?: string }>();
+
+  const mapRef = useRef<MapViewHandle>(null);
+  const [initialCenter, setInitialCenter] = useState<LngLat | null>(null);
+  const [bounds, setBounds] = useState<MapBounds | null>(null);
+  const [selectedSport, setSelectedSport] = useState<Sport | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchActive, setSearchActive] = useState(false);
+
+  // Only one sheet (modal) is shown at a time. Switching sheets waits for the
+  // current one to finish closing; stacking modals misbehaves on iOS.
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
+  const [listSpotKey, setListSpotKey] = useState<string | null>(null);
+  const afterDismiss = useRef<(() => void) | null>(null);
+  const handledLink = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    locateUser().then((coords) => {
+      if (!cancelled) setInitialCenter(coords ?? DEFAULT_CENTER);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedGame = games.find((g) => g.id === selectedGameId) ?? null;
+  // A selected game can vanish (host cancelled it); treat that as no sheet
+  const activeSheet: Sheet =
+    sheet === "details" && !selectedGame ? null : sheet;
+
+  const visibleGames = games.filter(
+    (g) =>
+      !isGameOver(g, now) && (!selectedSport || g.sport === selectedSport),
+  );
+  const visibleTournaments = tournaments.filter(
+    (t) =>
+      t.status !== "completed" && (!selectedSport || t.sport === selectedSport),
+  );
+  const spots = groupBySpot(visibleGames, visibleTournaments);
+  const spotsInView = bounds
+    ? spots.filter((s) => isWithinBounds(s, bounds))
+    : spots;
+  const gamesInView = spotsInView.flatMap((s) => s.games);
+  const tournamentsInView = spotsInView.flatMap((s) => s.tournaments);
+  const listSpot = listSpotKey
+    ? (spots.find((s) => s.key === listSpotKey) ?? null)
+    : null;
+  const knownSpots: SpotLocation[] = [...games, ...tournaments].map((x) => ({
+    name: x.locationName,
+    latitude: x.latitude,
+    longitude: x.longitude,
+  }));
+
+  const closeSheetThen = (next: () => void) => {
+    if (activeSheet) {
+      afterDismiss.current = next;
+      setSheet(null);
+    } else {
+      next();
+    }
+  };
+
+  const handleDismissed = () => {
+    const next = afterDismiss.current;
+    afterDismiss.current = null;
+    next?.();
+  };
+
+  const openGame = (game: Game, flyTo = false) => {
+    if (flyTo) mapRef.current?.flyTo([game.longitude, game.latitude]);
+    closeSheetThen(() => {
+      setSelectedGameId(game.id);
+      setSheet("details");
+    });
+  };
+
+  const openTournament = (tournament: Tournament) =>
+    closeSheetThen(() =>
+      router.push({
+        pathname: "/tournament/[tournamentId]",
+        params: { tournamentId: tournament.id },
+      }),
+    );
+
+  const openList = (spotKey: string | null) =>
+    closeSheetThen(() => {
+      setListSpotKey(spotKey);
+      setSheet("list");
+    });
+
+  const handleSpotPress = (spot: SpotGroup) => {
+    Keyboard.dismiss();
+    const total = spot.games.length + spot.tournaments.length;
+    if (total > 1) openList(spot.key);
+    else if (spot.games[0]) openGame(spot.games[0]);
+    else if (spot.tournaments[0]) openTournament(spot.tournaments[0]);
+  };
+
+  const closeSearch = () => {
+    Keyboard.dismiss();
+    setSearchActive(false);
+    setSearchQuery("");
+  };
+
+  // Deep link from a shared game: sportpals://?gameId=...
+  useEffect(() => {
+    if (!linkedGameId || handledLink.current === linkedGameId) return;
+    if (!initialCenter || gamesLoading) return;
+    handledLink.current = linkedGameId;
+    const game = games.find((g) => g.id === linkedGameId);
+    if (!game || isGameOver(game, Date.now())) {
+      Alert.alert("Game unavailable", "That game has ended or was cancelled.");
+      return;
+    }
+    mapRef.current?.flyTo([game.longitude, game.latitude]);
+    setSelectedGameId(game.id);
+    setSheet("details");
+  }, [linkedGameId, initialCenter, gamesLoading, games]);
+
+  if (!initialCenter) {
+    return (
+      <View style={[styles.container, styles.centered]}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.loadingText}>Finding games near you…</Text>
+      </View>
+    );
+  }
+
+  const nothingScheduled =
+    !gamesLoading && visibleGames.length === 0 && visibleTournaments.length === 0;
+  const summary = nothingScheduled
+    ? selectedSport
+      ? "No games for this sport yet"
+      : "No games yet. Host the first one!"
+    : gamesInView.length + tournamentsInView.length === 0
+      ? "Nothing in this area"
+      : [
+          gamesInView.length > 0 ? plural(gamesInView.length, "game") : null,
+          tournamentsInView.length > 0
+            ? plural(tournamentsInView.length, "tournament")
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") + " in view";
+
+  return (
+    <View style={styles.container}>
+      <GameMapView
+        ref={mapRef}
+        initialCenter={initialCenter}
+        showUserLocation={!!userLocation}
+        onIdle={(state) => setBounds(state.bounds)}
+      >
+        <MarkerCluster groups={spots} now={now} onSpotPress={handleSpotPress} />
+      </GameMapView>
+
+      <View
+        style={[styles.listButtonWrap, { bottom: insets.bottom + 30 }]}
+        pointerEvents="box-none"
+      >
+        <Pressable
+          style={styles.listButton}
+          onPress={() =>
+            nothingScheduled ? setSheet("createGame") : openList(null)
+          }
+          accessibilityRole="button"
+        >
+          {gamesLoading ? (
+            <ActivityIndicator size="small" color={COLORS.text} />
+          ) : (
+            <Ionicons
+              name={nothingScheduled ? "add-circle-outline" : "list"}
+              size={18}
+              color={COLORS.text}
+            />
+          )}
+          <Text style={styles.listButtonText} numberOfLines={1}>
+            {gamesLoading ? "Loading games…" : summary}
+          </Text>
+        </Pressable>
+      </View>
+
+      <UserLocationPuck
+        bottom={insets.bottom + 100}
+        onLocate={(coords) => mapRef.current?.flyTo(coords)}
+      />
+
+      <View
+        style={[
+          styles.topBar,
+          { paddingTop: insets.top + 8 },
+          searchActive && styles.topBarSearching,
+        ]}
+        pointerEvents="box-none"
+      >
+        <View style={styles.searchRow}>
+          <View style={styles.flex}>
+            <SearchBar
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onFocus={() => setSearchActive(true)}
+              onCancel={closeSearch}
+              isActive={searchActive}
+            />
+          </View>
+          {!searchActive && <ProfileButton profile={profile} />}
+        </View>
+
+        {searchActive ? (
+          <View style={styles.flex}>
+            <SearchResultsList
+              games={visibleGames}
+              tournaments={visibleTournaments}
+              query={searchQuery}
+              now={now}
+              userLocation={userLocation}
+              currentUid={user?.uid}
+              onSelectGame={(game) => {
+                closeSearch();
+                openGame(game, true);
+              }}
+              onSelectTournament={(t) => {
+                closeSearch();
+                openTournament(t);
+              }}
+            />
+          </View>
+        ) : (
+          <>
+            <SportFilterBar
+              selectedSport={selectedSport}
+              onSelectSport={setSelectedSport}
+            />
+            {gamesError && (
+              <View style={styles.errorBanner}>
+                <Ionicons name="cloud-offline-outline" size={16} color={COLORS.danger} />
+                <Text style={styles.errorText}>
+                  Couldn&apos;t load games. Check your connection.
+                </Text>
+              </View>
+            )}
+          </>
+        )}
+      </View>
+
+      {/* After the top bar so its dimmed overlay covers everything */}
+      {!searchActive && (
+        <CreateGameFAB
+          bottom={insets.bottom + 24}
+          onCreateGame={() => setSheet("createGame")}
+          onCreateTournament={() => setSheet("createTournament")}
+        />
+      )}
+
+      <GameDetailsSheet
+        visible={activeSheet === "details"}
+        game={selectedGame}
+        onClose={() => setSheet(null)}
+        onDismissed={handleDismissed}
+      />
+      <GameListBottomSheet
+        visible={activeSheet === "list"}
+        onClose={() => setSheet(null)}
+        onDismissed={handleDismissed}
+        title={listSpot ? listSpot.locationName : "In this area"}
+        subtitle={
+          listSpot
+            ? [
+                listSpot.games.length ? plural(listSpot.games.length, "game") : null,
+                listSpot.tournaments.length
+                  ? plural(listSpot.tournaments.length, "tournament")
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : "Sorted by start time"
+        }
+        games={listSpot ? listSpot.games : gamesInView}
+        tournaments={listSpot ? listSpot.tournaments : tournamentsInView}
+        now={now}
+        userLocation={userLocation}
+        currentUid={user?.uid}
+        emptyText="Nothing scheduled here. Pan the map or host a game!"
+        onSelectGame={(game) => openGame(game, true)}
+        onSelectTournament={openTournament}
+      />
+      <CreateGameForm
+        visible={activeSheet === "createGame"}
+        onClose={() => setSheet(null)}
+        onCreated={(game) => openGame(game, true)}
+        existingGames={games}
+        knownSpots={knownSpots}
+      />
+      <CreateTournamentForm
+        visible={activeSheet === "createTournament"}
+        onClose={() => setSheet(null)}
+        onCreated={(tournamentId) =>
+          router.push({
+            pathname: "/tournament/[tournamentId]",
+            params: { tournamentId },
+          })
+        }
+        knownSpots={knownSpots}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.white },
+  centered: { alignItems: "center", justifyContent: "center", gap: 12 },
+  loadingText: { fontSize: 14, color: COLORS.textMuted },
+  flex: { flex: 1 },
+  topBar: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    gap: 8,
+  },
+  topBarSearching: { bottom: 0, backgroundColor: COLORS.white },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: COLORS.dangerSoft,
+  },
+  errorText: { flex: 1, fontSize: 13, color: COLORS.danger },
+  listButtonWrap: {
+    position: "absolute",
+    left: 16,
+    right: 96,
+    alignItems: "flex-start",
+  },
+  listButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: COLORS.white,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 24,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 5,
+  },
+  listButtonText: { flexShrink: 1, fontSize: 14, fontWeight: "600", color: COLORS.text },
+});

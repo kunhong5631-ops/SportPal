@@ -1,0 +1,98 @@
+rules_version = '2';
+
+// The app talks to Firestore directly from the client, so these rules are the
+// only thing stopping one user from editing another user's data.
+// Deploy with: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid;
+      allow delete: if false;
+    }
+
+    match /games/{gameId} {
+      function isHost() {
+        return signedIn() && resource.data.createdBy == request.auth.uid;
+      }
+
+      // Non-hosts may only add or remove themselves, and can't overfill a game.
+      function isJoiningOrLeaving() {
+        let before = resource.data.participantIds.toSet();
+        let after = request.resource.data.participantIds.toSet();
+        let me = [request.auth.uid].toSet();
+        return changedOnly(['participantIds'])
+          && (
+            (after == before.union(me)
+              && request.resource.data.participantIds.size() <= resource.data.playersNeeded)
+            || after == before.difference(me)
+          );
+      }
+
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.participantIds == [request.auth.uid]
+        && request.resource.data.playersNeeded is number
+        && request.resource.data.playersNeeded >= 2
+        && request.resource.data.playersNeeded <= 50;
+      allow update: if signedIn() && (
+        (isHost() && request.resource.data.createdBy == resource.data.createdBy)
+        || isJoiningOrLeaving()
+      );
+      allow delete: if isHost();
+
+      match /messages/{messageId} {
+        function game() {
+          return get(/databases/$(database)/documents/games/$(gameId)).data;
+        }
+
+        function isParticipant() {
+          return signedIn() && request.auth.uid in game().participantIds;
+        }
+
+        allow read: if isParticipant();
+        allow create: if isParticipant()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000;
+        // The host clears the chat when cancelling the game
+        allow delete: if signedIn() && game().createdBy == request.auth.uid;
+      }
+    }
+
+    match /tournaments/{tournamentId} {
+      function isOrganizer() {
+        return signedIn() && resource.data.createdBy == request.auth.uid;
+      }
+
+      // Sign-ups (solo, team registration, leaving) only touch the roster while registration is open.
+      function isRegistrationChange() {
+        return resource.data.status == 'registering'
+          && changedOnly(['participantIds', 'preformedTeams'])
+          && request.resource.data.participantIds.size() <= resource.data.maxParticipants;
+      }
+
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == 'registering';
+      allow update: if signedIn() && (
+        (isOrganizer() && request.resource.data.createdBy == resource.data.createdBy)
+        || isRegistrationChange()
+      );
+      allow delete: if isOrganizer();
+    }
+  }
+}

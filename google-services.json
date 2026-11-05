@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "890122416134",
+    "project_id": "sportpals-98776",
+    "storage_bucket": "sportpals-98776.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:890122416134:android:dae3f55f0b870acdbe5387",
+        "android_client_info": {
+          "package_name": "com.anonymous.sportPals"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA3oDWdm-88E_-yQvbp7jnvArwzMBVpOyk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

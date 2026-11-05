@@ -8,7 +8,7 @@ node_modules/
 dist/
 web-build/
 expo-env.d.ts
-
+.env
 # Native
 .kotlin/
 *.orig.*
@@ -41,3 +41,22 @@ example
 # generated native folders
 /ios
 /android
+
+# Firebase CLI (created when you run `firebase deploy` or the emulators)
+.firebase/
+firebase-debug*.log
+firestore-debug.log
+ui-debug.log
+
+# App signing and EAS local credentials
+*.keystore
+credentials.json
+
+# Local build outputs (e.g. `eas build --local`)
+*.apk
+*.aab
+*.ipa
+
+# Personal Claude Code settings (the shared .claude/settings.json stays committed)
+.claude/settings.local.json
+
