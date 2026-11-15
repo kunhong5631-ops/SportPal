@@ -19,6 +19,7 @@ import Button from "../src/components/ui/Button";
 import Chip from "../src/components/ui/Chip";
 import ScreenHeader from "../src/components/ui/ScreenHeader";
 import { useNow } from "../src/hooks/useNow";
+import { auth } from "../src/lib/firebase";
 import { subscribeToUserGames } from "../src/lib/games";
 import { subscribeToUserTournaments } from "../src/lib/tournaments";
 import { useAuth } from "../src/store/AuthContext";
@@ -48,16 +49,17 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (!user) return;
     return subscribeToUserGames(user.uid, setGames, (e) => {
-      console.warn("Failed to load your games", e);
+      // Signing out (or deleting the account) cuts listeners off; that's expected
+      if (auth.currentUser) console.warn("Failed to load your games", e);
       setGames([]);
     });
   }, [user]);
 
   useEffect(() => {
     if (!user) return;
-    return subscribeToUserTournaments(user.uid, setTournaments, (e) =>
-      console.warn("Failed to load your tournaments", e),
-    );
+    return subscribeToUserTournaments(user.uid, setTournaments, (e) => {
+      if (auth.currentUser) console.warn("Failed to load your tournaments", e);
+    });
   }, [user]);
 
   const allGames = games ?? [];

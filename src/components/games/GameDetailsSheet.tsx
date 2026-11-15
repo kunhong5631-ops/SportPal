@@ -28,12 +28,7 @@ import {
   getGameStatus,
   spotsLeft,
 } from "../../utils/gameStatus";
-import {
-  distanceKm,
-  formatDistance,
-  spotKey,
-  toPoint,
-} from "../../utils/geo";
+import { distanceKm, formatDistance, spotKey, toPoint } from "../../utils/geo";
 import { gamesNearSpot, getSpotActivity } from "../../utils/spotActivity";
 import PlayerRoster from "../players/PlayerRoster";
 import BottomSheet from "../ui/BottomSheet";
@@ -74,7 +69,10 @@ export default function GameDetailsSheet({
     onDismissed?.();
   };
 
-  const run = async (kind: Exclude<Busy, null>, action: () => Promise<void>) => {
+  const run = async (
+    kind: Exclude<Busy, null>,
+    action: () => Promise<void>,
+  ) => {
     setBusy(kind);
     try {
       await action();
@@ -94,7 +92,11 @@ export default function GameDetailsSheet({
 
   if (!game) {
     return (
-      <BottomSheet visible={false} onClose={onClose} onDismissed={handleDismissed}>
+      <BottomSheet
+        visible={false}
+        onClose={onClose}
+        onDismissed={handleDismissed}
+      >
         {null}
       </BottomSheet>
     );
@@ -110,19 +112,27 @@ export default function GameDetailsSheet({
   const distance = userLocation
     ? formatDistance(distanceKm(toPoint(userLocation), game))
     : null;
-  const spotActivity = getSpotActivity(gamesNearSpot(allGames, game), now, game.id);
+  const spotActivity = getSpotActivity(
+    gamesNearSpot(allGames, game),
+    now,
+    game.id,
+  );
 
   const handleJoin = () => run("join", () => joinGame(game.id, uid));
 
   const handleLeave = () =>
-    Alert.alert("Leave this game?", "Your spot will open up for someone else.", [
-      { text: "Stay", style: "cancel" },
-      {
-        text: "Leave",
-        style: "destructive",
-        onPress: () => run("leave", () => leaveGame(game.id, uid)),
-      },
-    ]);
+    Alert.alert(
+      "Leave this game?",
+      "Your spot will open up for someone else.",
+      [
+        { text: "Stay", style: "cancel" },
+        {
+          text: "Leave",
+          style: "destructive",
+          onPress: () => run("leave", () => leaveGame(game.id, uid)),
+        },
+      ],
+    );
 
   const handleCancel = () =>
     Alert.alert(
@@ -174,14 +184,19 @@ export default function GameDetailsSheet({
       headerLeft={
         <View style={styles.badges}>
           <View
-            style={[styles.sportBadge, { backgroundColor: SPORT_COLORS[game.sport] }]}
+            style={[
+              styles.sportBadge,
+              { backgroundColor: SPORT_COLORS[game.sport] },
+            ]}
           >
             <MaterialCommunityIcons
               name={SPORT_ICONS[game.sport]}
               size={13}
               color={COLORS.white}
             />
-            <Text style={styles.sportBadgeText}>{SPORT_LABELS[game.sport]}</Text>
+            <Text style={styles.sportBadgeText}>
+              {SPORT_LABELS[game.sport]}
+            </Text>
           </View>
           <Pill
             label={statusMeta.label}
@@ -249,17 +264,24 @@ export default function GameDetailsSheet({
           {formatTimeRange(game.startTime, game.durationMinutes)}
         </Text>
         <Text style={styles.infoSubtext}>
-          {status === "live" ? "Happening now" : formatRelative(game.startTime, now)}
+          {status === "live"
+            ? "Happening now"
+            : formatRelative(game.startTime, now)}
         </Text>
       </InfoRow>
 
       <InfoRow icon="location-outline">
         <Text style={styles.infoText}>{game.locationName}</Text>
-        {distance ? <Text style={styles.infoSubtext}>{distance} away</Text> : null}
+        {distance ? (
+          <Text style={styles.infoSubtext}>{distance} away</Text>
+        ) : null}
         <View style={styles.activity}>
           <SpotActivityBadge activity={spotActivity} />
         </View>
-        <SpotHours key={spotKey(game)} spot={{ ...game, name: game.locationName }} />
+        <SpotHours
+          key={spotKey(game)}
+          spot={{ ...game, name: game.locationName }}
+        />
         <DirectionsButton spot={game} label={game.locationName} />
       </InfoRow>
 
@@ -267,13 +289,20 @@ export default function GameDetailsSheet({
         <Text style={styles.infoText}>
           {game.participantIds.length} of {game.playersNeeded} players
         </Text>
-        <Text style={[styles.infoSubtext, left === 0 && { color: COLORS.danger }]}>
-          {left > 0 ? `${left} spot${left > 1 ? "s" : ""} left` : "No spots left"}
+        <Text
+          style={[styles.infoSubtext, left === 0 && { color: COLORS.danger }]}
+        >
+          {left > 0
+            ? `${left} spot${left > 1 ? "s" : ""} left`
+            : "No spots left"}
         </Text>
       </InfoRow>
 
       {game.description ? (
-        <Text style={styles.description}>{game.description}</Text>
+        <InfoRow icon="document-text-outline">
+          <Text style={styles.noteLabel}>Note</Text>
+          <Text style={styles.description}>{game.description}</Text>
+        </InfoRow>
       ) : null}
 
       {game.tags.length > 0 && (
@@ -326,7 +355,12 @@ const styles = StyleSheet.create({
   },
   sportBadgeText: { color: COLORS.white, fontSize: 12, fontWeight: "700" },
   title: { fontSize: 22, fontWeight: "700", color: COLORS.text },
-  hostedBy: { fontSize: 13, color: COLORS.textMuted, marginTop: 2, marginBottom: 8 },
+  hostedBy: {
+    fontSize: 13,
+    color: COLORS.textMuted,
+    marginTop: 2,
+    marginBottom: 8,
+  },
   infoRow: {
     flexDirection: "row",
     gap: 12,
@@ -337,11 +371,12 @@ const styles = StyleSheet.create({
   infoText: { fontSize: 15, fontWeight: "600", color: COLORS.text },
   infoSubtext: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
   activity: { marginTop: 6 },
+  noteLabel: { fontSize: 13, fontWeight: "600", color: COLORS.textMuted },
   description: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: COLORS.textSecondary,
-    marginTop: 12,
+    fontSize: 15,
+    lineHeight: 21,
+    color: COLORS.text,
+    marginTop: 2,
   },
   tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
   tagPill: {

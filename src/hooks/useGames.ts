@@ -1,4 +1,6 @@
+import { onAuthStateChanged } from "@react-native-firebase/auth";
 import { useSyncExternalStore } from "react";
+import { auth } from "../lib/firebase";
 import { subscribeToUpcomingGames } from "../lib/games";
 import { subscribeToUpcomingTournaments } from "../lib/tournaments";
 import { Game } from "../types/game";
@@ -22,6 +24,9 @@ const IDLE_UNSUBSCRIBE_MS = 30 * 1000;
 /**
  * One shared Firestore listener per feed, however many components read it.
  * The map, game sheet and spot lists all see the same live data.
+ *
+ * The feed follows sign-in state: security rules only let signed-in users
+ * read games, so it stops on sign-out and restarts on the next sign-in.
  */
 function createLiveFeed<T>(subscribeToFeed: Subscribe<T>, label: string) {
   const initial: LiveList<T> = { items: [], loading: true, error: null };
@@ -35,29 +40,49 @@ function createLiveFeed<T>(subscribeToFeed: Subscribe<T>, label: string) {
     listeners.forEach((listener) => listener());
   };
 
+  const start = () => {
+    if (unsubscribe || !auth.currentUser) return;
+    unsubscribe = subscribeToFeed(
+      (items) => setState({ items, loading: false, error: null }),
+      (error) => {
+        // Firestore ends a listener after an error, so allow a fresh start later
+        unsubscribe = null;
+        // Being cut off by signing out is expected; don't report it
+        if (!auth.currentUser) return;
+        console.warn(`${label} subscription failed`, error);
+        setState({ ...state, loading: false, error });
+      },
+    );
+  };
+
+  const stop = () => {
+    unsubscribe?.();
+    unsubscribe = null;
+    state = initial;
+  };
+
+  onAuthStateChanged(auth, (user) => {
+    if (!user) {
+      stop();
+      listeners.forEach((listener) => listener());
+    } else if (listeners.size > 0) {
+      start();
+    }
+  });
+
   const subscribe = (listener: () => void) => {
     listeners.add(listener);
     if (idleTimer) {
       clearTimeout(idleTimer);
       idleTimer = null;
     }
-    if (!unsubscribe) {
-      unsubscribe = subscribeToFeed(
-        (items) => setState({ items, loading: false, error: null }),
-        (error) => {
-          console.warn(`${label} subscription failed`, error);
-          setState({ ...state, loading: false, error });
-        },
-      );
-    }
+    // Restart a feed that previously failed (e.g. was offline) when a screen opens
+    if (state.error) state = initial;
+    start();
     return () => {
       listeners.delete(listener);
       if (listeners.size > 0) return;
-      idleTimer = setTimeout(() => {
-        unsubscribe?.();
-        unsubscribe = null;
-        state = initial;
-      }, IDLE_UNSUBSCRIBE_MS);
+      idleTimer = setTimeout(stop, IDLE_UNSUBSCRIBE_MS);
     };
   };
 
