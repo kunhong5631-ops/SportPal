@@ -2,7 +2,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
 import { type ComponentProps, type ReactNode, useRef, useState } from "react";
-import { Alert, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { Alert, Share, StyleSheet, Text, View } from "react-native";
+import { useGames } from "../../hooks/useGames";
 import { useNow } from "../../hooks/useNow";
 import { useUserLocation } from "../../hooks/useUserLocation";
 import { useUserProfiles } from "../../hooks/useUserProfiles";
@@ -30,13 +31,17 @@ import {
 import {
   distanceKm,
   formatDistance,
-  openDirections,
+  spotKey,
   toPoint,
 } from "../../utils/geo";
+import { gamesNearSpot, getSpotActivity } from "../../utils/spotActivity";
 import PlayerRoster from "../players/PlayerRoster";
 import BottomSheet from "../ui/BottomSheet";
 import Button from "../ui/Button";
 import Pill from "../ui/Pill";
+import DirectionsButton from "./DirectionsButton";
+import SpotActivityBadge from "./SpotActivityBadge";
+import SpotHours from "./SpotHours";
 
 interface GameDetailsSheetProps {
   visible: boolean;
@@ -57,6 +62,7 @@ export default function GameDetailsSheet({
   const { user } = useAuth();
   const now = useNow(30 * 1000);
   const userLocation = useUserLocation();
+  const { items: allGames } = useGames();
   const profiles = useUserProfiles(game?.participantIds ?? []);
   const [busy, setBusy] = useState<Busy>(null);
   // Navigation waits until the sheet's modal is gone, or the modal would cover the new screen
@@ -104,6 +110,7 @@ export default function GameDetailsSheet({
   const distance = userLocation
     ? formatDistance(distanceKm(toPoint(userLocation), game))
     : null;
+  const spotActivity = getSpotActivity(gamesNearSpot(allGames, game), now, game.id);
 
   const handleJoin = () => run("join", () => joinGame(game.id, uid));
 
@@ -249,13 +256,11 @@ export default function GameDetailsSheet({
       <InfoRow icon="location-outline">
         <Text style={styles.infoText}>{game.locationName}</Text>
         {distance ? <Text style={styles.infoSubtext}>{distance} away</Text> : null}
-        <Pressable
-          onPress={() => openDirections(game, game.locationName)}
-          hitSlop={8}
-          accessibilityRole="link"
-        >
-          <Text style={styles.link}>Get directions</Text>
-        </Pressable>
+        <View style={styles.activity}>
+          <SpotActivityBadge activity={spotActivity} />
+        </View>
+        <SpotHours key={spotKey(game)} spot={{ ...game, name: game.locationName }} />
+        <DirectionsButton spot={game} label={game.locationName} />
       </InfoRow>
 
       <InfoRow icon="people-outline">
@@ -331,7 +336,7 @@ const styles = StyleSheet.create({
   },
   infoText: { fontSize: 15, fontWeight: "600", color: COLORS.text },
   infoSubtext: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
-  link: { fontSize: 13, fontWeight: "600", color: COLORS.primary, marginTop: 4 },
+  activity: { marginTop: 6 },
   description: {
     fontSize: 14,
     lineHeight: 20,

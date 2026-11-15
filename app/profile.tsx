@@ -30,18 +30,20 @@ import {
   SPORT_ICONS,
   SPORT_LABELS,
 } from "../src/utils/constants";
+import { showError } from "../src/utils/errors";
 import { isGameOver } from "../src/utils/gameStatus";
 
 const RECENT_GAMES_SHOWN = 5;
 
 export default function ProfileScreen() {
-  const { user, profile, signOut } = useAuth();
+  const { user, profile, signOut, deleteAccount } = useAuth();
   const insets = useSafeAreaInsets();
   const now = useNow();
   const [games, setGames] = useState<Game[] | null>(null);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -87,6 +89,29 @@ export default function ProfileScreen() {
       { text: "Sign out", style: "destructive", onPress: () => signOut() },
     ]);
 
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      // Signs out on success; the route guard then shows the login screen
+      await deleteAccount();
+    } catch (e) {
+      setDeleting(false);
+      showError("Couldn't delete account", e);
+    }
+  };
+
+  const confirmDeleteAccount = () =>
+    Alert.alert(
+      "Delete your account?",
+      "This permanently deletes your profile, photo and chat messages, " +
+        "plus any games and tournaments you host. You'll be removed from " +
+        "games you've joined. This can't be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete account", style: "destructive", onPress: handleDeleteAccount },
+      ],
+    );
+
   return (
     <View style={styles.container}>
       <ScreenHeader
@@ -118,7 +143,7 @@ export default function ProfileScreen() {
               </View>
             </Pressable>
             <Text style={styles.name}>{profile.displayName}</Text>
-            <Text style={styles.email}>{profile.email}</Text>
+            <Text style={styles.email}>{user?.email}</Text>
             {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
             {profile.favoriteSports?.length > 0 && (
               <View style={styles.sportsRow}>
@@ -209,6 +234,19 @@ export default function ProfileScreen() {
           onPress={confirmSignOut}
           style={styles.signOut}
         />
+        <Pressable
+          onPress={confirmDeleteAccount}
+          disabled={deleting}
+          style={styles.deleteAccount}
+          hitSlop={8}
+          accessibilityRole="button"
+        >
+          {deleting ? (
+            <ActivityIndicator color={COLORS.danger} />
+          ) : (
+            <Text style={styles.deleteAccountText}>Delete account</Text>
+          )}
+        </Pressable>
       </ScrollView>
 
       <GameDetailsSheet
@@ -288,4 +326,6 @@ const styles = StyleSheet.create({
   empty: { alignItems: "flex-start", gap: 10, paddingVertical: 8 },
   emptyText: { fontSize: 14, color: COLORS.textFaint },
   signOut: { marginTop: 32 },
+  deleteAccount: { alignSelf: "center", marginTop: 20, padding: 8 },
+  deleteAccountText: { fontSize: 13, fontWeight: "600", color: COLORS.textMuted },
 });

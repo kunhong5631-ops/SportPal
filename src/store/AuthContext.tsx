@@ -7,6 +7,7 @@ import {
   signInWithEmailAndPassword,
 } from "@react-native-firebase/auth";
 import {
+  deleteField,
   doc,
   onSnapshot,
   runTransaction,
@@ -19,6 +20,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { deleteMyAccount } from "../lib/account";
 import { auth, firestore } from "../lib/firebase";
 import { cacheUserProfile } from "../lib/users";
 import { UserProfile } from "../types/user";
@@ -36,6 +38,8 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
+  /** Permanently deletes the account and its data, then signs out */
+  deleteAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -55,7 +59,6 @@ function newProfile(user: User, displayName: string): UserProfile {
     uid: user.uid,
     displayName,
     displayNameLower: displayName.toLowerCase(),
-    email: user.email ?? "",
     favoriteSports: [],
     avatarType: "initials",
     avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
@@ -73,6 +76,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   } | null>(null);
   // Name typed on the sign-up screen, used when the profile doc is created
   const pendingDisplayName = useRef<string | null>(null);
+  // While deleting, the profile vanishing is expected: don't re-create it
+  const deletingAccount = useRef(false);
 
   useEffect(
     () =>
@@ -94,14 +99,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const data = { ...(snap.data() as UserProfile), uid: user.uid };
           cacheUserProfile(data);
           setProfileState({ uid: user.uid, profile: data });
-          // Backfill for accounts created before search used this field
+          // Upgrade older profiles: add the search field, and remove the
+          // email address that used to be stored where other users could read it
+          const raw = snap.data();
+          const fixes: Record<string, unknown> = {};
           if (!data.displayNameLower && data.displayName) {
-            updateDoc(ref, {
-              displayNameLower: data.displayName.toLowerCase(),
-            }).catch(() => {});
+            fixes.displayNameLower = data.displayName.toLowerCase();
           }
+          if (raw && "email" in raw) fixes.email = deleteField();
+          if (Object.keys(fixes).length > 0) updateDoc(ref, fixes).catch(() => {});
           return;
         }
+        if (deletingAccount.current) return;
 
         // No profile yet: brand-new sign-up, or a sign-up that was interrupted.
         // Only create it if it's truly missing on the server.
@@ -151,6 +160,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await firebaseSignOut(auth);
   };
 
+  const deleteAccount = async () => {
+    deletingAccount.current = true;
+    try {
+      await deleteMyAccount();
+    } catch (e) {
+      deletingAccount.current = false;
+      throw e;
+    }
+    // The server already deleted the sign-in account; clear the local session
+    await firebaseSignOut(auth).catch(() => {});
+    deletingAccount.current = false;
+  };
+
   const resetPassword = async (email: string) => {
     await sendPasswordResetEmail(auth, email);
   };
@@ -180,6 +202,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signOut,
         resetPassword,
         updateProfile,
+        deleteAccount,
       }}
     >
       {children}

@@ -4,7 +4,8 @@ export interface UserProfile {
   uid: string;
   displayName: string;
   displayNameLower?: string; // for case-insensitive teammate search
-  email: string;
+  // No email here: profiles are readable by every signed-in user, so the
+  // address stays private in Firebase Auth (read it from the auth user).
   bio?: string;
   favoriteSports: Sport[];
   avatarType: "photo" | "preset" | "initials";

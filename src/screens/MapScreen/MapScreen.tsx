@@ -33,6 +33,7 @@ import { Tournament } from "../../types/tournament";
 import { COLORS, DEFAULT_CENTER } from "../../utils/constants";
 import { isGameOver } from "../../utils/gameStatus";
 import { isWithinBounds } from "../../utils/geo";
+import { gamesNearSpot, getSpotActivity } from "../../utils/spotActivity";
 import { groupBySpot, SpotGroup } from "../../utils/spots";
 
 type Sheet = "details" | "list" | "createGame" | "createTournament" | null;
@@ -326,6 +327,10 @@ export default function MapScreen() {
                 .filter(Boolean)
                 .join(" · ")
             : "Sorted by start time"
+        }
+        // Busyness counts every sport at the spot, not just the current filter
+        activity={
+          listSpot ? getSpotActivity(gamesNearSpot(games, listSpot), now) : undefined
         }
         games={listSpot ? listSpot.games : gamesInView}
         tournaments={listSpot ? listSpot.tournaments : tournamentsInView}

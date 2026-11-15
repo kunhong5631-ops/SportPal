@@ -6,8 +6,12 @@ import { addDays, formatTime, isSameDay, startOfDay } from "../../utils/formatDa
 interface TimeSlotPickerProps {
   value: string | null; // ISO start time
   onChange: (iso: string | null) => void;
-  /** Start times of other events at the chosen spot, flagged so hosts can avoid clashes */
-  busyTimes?: string[];
+  /** Time ranges (ms) already taken by conflicting games, flagged so hosts can avoid clashes */
+  busyRanges?: { start: number; end: number }[];
+  /** Length of the game being scheduled, used to test overlap with busyRanges */
+  durationMinutes?: number;
+  /** Explains the "Busy" label; shown only when there are busy ranges */
+  busyHint?: string;
   daysAhead?: number;
 }
 
@@ -15,7 +19,7 @@ const FIRST_SLOT_HOUR = 6; // 6:00 AM
 const LAST_SLOT_HOUR = 22; // 10:00 PM
 const SLOT_MINUTES = 30;
 const MIN_LEAD_MS = 10 * 60 * 1000;
-const BUSY_WINDOW_MS = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
 
 function slotsForDay(day: Date, now: number): Date[] {
   const slots: Date[] = [];
@@ -33,7 +37,9 @@ function slotsForDay(day: Date, now: number): Date[] {
 export default function TimeSlotPicker({
   value,
   onChange,
-  busyTimes = [],
+  busyRanges = [],
+  durationMinutes = 60,
+  busyHint,
   daysAhead = 14,
 }: TimeSlotPickerProps) {
   const [now] = useState(() => Date.now());
@@ -50,7 +56,11 @@ export default function TimeSlotPicker({
   });
 
   const slots = slotsForDay(days[dayIndex], now);
-  const busyMs = busyTimes.map((t) => new Date(t).getTime());
+  // Busy when [slot, slot + duration) overlaps a taken range
+  const isBusy = (slotStart: number) => {
+    const slotEnd = slotStart + durationMinutes * MINUTE;
+    return busyRanges.some((r) => slotStart < r.end && slotEnd > r.start);
+  };
 
   const selectDay = (index: number) => {
     setDayIndex(index);
@@ -109,9 +119,7 @@ export default function TimeSlotPicker({
         {slots.map((slot) => {
           const iso = slot.toISOString();
           const selected = value === iso;
-          const busy = busyMs.some(
-            (t) => Math.abs(t - slot.getTime()) < BUSY_WINDOW_MS,
-          );
+          const busy = isBusy(slot.getTime());
           return (
             <Pressable
               key={iso}
@@ -119,7 +127,7 @@ export default function TimeSlotPicker({
               style={[styles.timeChip, selected && styles.selected]}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              accessibilityHint={busy ? "Another game is scheduled near this time here" : undefined}
+              accessibilityHint={busy ? busyHint : undefined}
             >
               <Text style={[styles.timeText, selected && styles.selectedText]}>
                 {formatTime(slot)}
@@ -133,11 +141,9 @@ export default function TimeSlotPicker({
           );
         })}
       </ScrollView>
-      {busyMs.length > 0 && (
-        <Text style={styles.hint}>
-          &quot;Busy&quot; means another game here starts within an hour.
-        </Text>
-      )}
+      {busyRanges.length > 0 && busyHint ? (
+        <Text style={styles.hint}>{busyHint}</Text>
+      ) : null}
     </View>
   );
 }

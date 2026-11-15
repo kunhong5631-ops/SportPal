@@ -48,6 +48,9 @@ firebase-debug*.log
 firestore-debug.log
 ui-debug.log
 
+# Cloud Functions build output (generated from functions/src on deploy)
+functions/lib/
+
 # App signing and EAS local credentials
 *.keystore
 credentials.json

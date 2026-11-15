@@ -4,13 +4,13 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import SpotHours from "../../src/components/games/SpotHours";
 import BracketView from "../../src/components/tournaments/BracketView";
 import RegisterTeamModal from "../../src/components/tournaments/RegisterTeamModal";
 import {
@@ -36,7 +36,7 @@ import { getChampion, MIN_TEAMS } from "../../src/utils/bracket";
 import { COLORS, SPORT_LABELS } from "../../src/utils/constants";
 import { showError } from "../../src/utils/errors";
 import { formatDayLabel, formatRelative, formatTime } from "../../src/utils/formatDate";
-import { openDirections } from "../../src/utils/geo";
+import DirectionsButton from "../../src/components/games/DirectionsButton";
 import { countTeams } from "../../src/utils/teamAssignment";
 
 type Busy = "join" | "leave" | "start" | "cancel" | "report" | null;
@@ -194,12 +194,8 @@ export default function TournamentScreen() {
           </InfoRow>
           <InfoRow icon="location-outline">
             <Text style={styles.infoText}>{tournament.locationName}</Text>
-            <Pressable
-              onPress={() => openDirections(tournament, tournament.locationName)}
-              hitSlop={8}
-            >
-              <Text style={styles.link}>Get directions</Text>
-            </Pressable>
+            <SpotHours spot={{ ...tournament, name: tournament.locationName }} />
+            <DirectionsButton spot={tournament} label={tournament.locationName} />
           </InfoRow>
           {organizerName ? (
             <InfoRow icon="person-outline">
@@ -417,7 +413,6 @@ const styles = StyleSheet.create({
   },
   infoText: { fontSize: 15, fontWeight: "600", color: COLORS.text },
   infoSubtext: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
-  link: { fontSize: 13, fontWeight: "600", color: COLORS.primary, marginTop: 4 },
   championBanner: {
     flexDirection: "row",
     alignItems: "center",

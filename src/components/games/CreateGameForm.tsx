@@ -17,7 +17,8 @@ import {
 } from "../../utils/constants";
 import { showError } from "../../utils/errors";
 import { formatDuration } from "../../utils/formatDate";
-import { distanceKm } from "../../utils/geo";
+import { gameEndMs, gameStartMs } from "../../utils/gameStatus";
+import { gamesNearSpot } from "../../utils/spotActivity";
 import BottomSheet from "../ui/BottomSheet";
 import Button from "../ui/Button";
 import Chip from "../ui/Chip";
@@ -35,7 +36,6 @@ interface CreateGameFormProps {
   knownSpots: SpotLocation[];
 }
 
-const SAME_SPOT_KM = 0.15;
 const MAX_DESCRIPTION = 300;
 
 export default function CreateGameForm({
@@ -96,11 +96,14 @@ export default function CreateGameForm({
   };
 
   // Other games at this spot, so the time picker can flag clashes
-  const busyTimes = location
-    ? existingGames
-        .filter((g) => distanceKm(g, location) < SAME_SPOT_KM)
-        .map((g) => g.startTime)
+  // Only the same sport competes for the same courts: a basketball game
+  // doesn't make the pickleball courts busy
+  const busyRanges = location
+    ? gamesNearSpot(existingGames, location)
+        .filter((g) => g.sport === sport)
+        .map((g) => ({ start: gameStartMs(g), end: gameEndMs(g) }))
     : [];
+  const sportName = SPORT_LABELS[sport].toLowerCase();
 
   const defaultTitle = `Pickup ${SPORT_LABELS[sport]}`;
   const customTags = selectedTags.filter(
@@ -184,14 +187,7 @@ export default function CreateGameForm({
           />
         </Section>
 
-        <Section label="When">
-          <TimeSlotPicker
-            value={startTime}
-            onChange={setStartTime}
-            busyTimes={busyTimes}
-          />
-        </Section>
-
+        {/* Before "When": the busy labels depend on how long the game runs */}
         <Section label="How long">
           <View style={styles.wrap}>
             {GAME_DURATIONS.map((d) => (
@@ -203,6 +199,21 @@ export default function CreateGameForm({
               />
             ))}
           </View>
+        </Section>
+
+        <Section label="When">
+          <TimeSlotPicker
+            value={startTime}
+            onChange={setStartTime}
+            busyRanges={busyRanges}
+            durationMinutes={duration}
+            busyHint={`"Busy" means another ${sportName} game here overlaps that time.`}
+          />
+          {!location && (
+            <Text style={styles.hint}>
+              Pick a spot to see which times are already taken.
+            </Text>
+          )}
         </Section>
 
         <Section label="Players needed (including you)">
@@ -349,4 +360,5 @@ const styles = StyleSheet.create({
     color: COLORS.text,
   },
   footerHint: { textAlign: "center", fontSize: 12, color: COLORS.textFaint },
+  hint: { fontSize: 11, color: COLORS.textFaint },
 });

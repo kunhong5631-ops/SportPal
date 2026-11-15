@@ -4,9 +4,11 @@ import { LngLat } from "../../types/map";
 import { Tournament } from "../../types/tournament";
 import { COLORS } from "../../utils/constants";
 import { distanceKm, toPoint } from "../../utils/geo";
+import { SpotActivity } from "../../utils/spotActivity";
 import TournamentCard from "../tournaments/TournamentCard";
 import BottomSheet from "../ui/BottomSheet";
 import GameCard from "./GameCard";
+import SpotActivityBadge from "./SpotActivityBadge";
 
 interface GameListBottomSheetProps {
   visible: boolean;
@@ -14,6 +16,8 @@ interface GameListBottomSheetProps {
   onDismissed?: () => void;
   title: string;
   subtitle?: string;
+  /** Shown when the list is for a single spot */
+  activity?: SpotActivity;
   games: Game[];
   tournaments: Tournament[];
   now: number;
@@ -34,6 +38,7 @@ export default function GameListBottomSheet({
   onDismissed,
   title,
   subtitle,
+  activity,
   games,
   tournaments,
   now,
@@ -69,6 +74,11 @@ export default function GameListBottomSheet({
         </View>
       }
     >
+      {activity && (
+        <View style={styles.activity}>
+          <SpotActivityBadge activity={activity} />
+        </View>
+      )}
       {items.length === 0 ? (
         <Text style={styles.empty}>{emptyText}</Text>
       ) : (
@@ -100,6 +110,12 @@ export default function GameListBottomSheet({
 const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: "700", color: COLORS.text },
   subtitle: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
+  activity: {
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: COLORS.surfaceAlt,
+    marginBottom: 4,
+  },
   empty: {
     textAlign: "center",
     color: COLORS.textFaint,

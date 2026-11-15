@@ -15,9 +15,11 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if signedIn();
+      // Profiles are readable by every signed-in user, so no email address in them
       allow create, update: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.uid == uid;
+        && request.resource.data.uid == uid
+        && !('email' in request.resource.data);
       allow delete: if false;
     }
 
@@ -70,6 +72,12 @@ service cloud.firestore {
         // The host clears the chat when cancelling the game
         allow delete: if signedIn() && game().createdBy == request.auth.uid;
       }
+    }
+
+    // Spot → Google place ID matches, written only by the getSpotHours Cloud Function
+    match /places/{spotKey} {
+      allow read: if signedIn();
+      allow write: if false;
     }
 
     match /tournaments/{tournamentId} {
