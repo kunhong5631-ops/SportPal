@@ -11,8 +11,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import SpotHours from "../../src/components/games/SpotHours";
 import AddScorekeeperSheet from "../../src/components/tournaments/AddScorekeeperSheet";
+import SpotHours from "../../src/components/games/SpotHours";
 import BracketView from "../../src/components/tournaments/BracketView";
 import RegisterTeamModal from "../../src/components/tournaments/RegisterTeamModal";
 import ReportScoreSheet from "../../src/components/tournaments/ReportScoreSheet";

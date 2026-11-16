@@ -93,12 +93,6 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
-    // Spot → Google place ID matches, written only by the getSpotHours Cloud Function
-    match /places/{spotKey} {
-      allow read: if signedIn();
-      allow write: if false;
-    }
-
     match /tournaments/{tournamentId} {
       function isOrganizer() {
         return signedIn() && resource.data.createdBy == request.auth.uid;

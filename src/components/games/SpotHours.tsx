@@ -1,12 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { fetchSpotHours, SpotHours as Hours } from "../../lib/placeHours";
 import { COLORS } from "../../utils/constants";
 import { formatDayLabel, formatTime } from "../../utils/formatDate";
@@ -21,25 +15,35 @@ type State =
   | { kind: "loaded"; hours: Hours }
   | { kind: "error"; message: string };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 function errorText(e: unknown): string {
   const code = String((e as { code?: unknown })?.code ?? "");
-  if (code.includes("resource-exhausted")) {
-    return "Hours lookups are paused for today. Try again tomorrow.";
+  if (code.includes("unavailable") || code.includes("resource-exhausted")) {
+    return "OpenStreetMap is busy right now.";
   }
   return "Couldn't load hours.";
 }
 
-/** "opens at 7:00 AM" / "opens tomorrow at 7:00 AM" */
-function opensAt(iso: string): string {
+/** "closes 10:00 PM" / "opens tomorrow at 7:00 AM" */
+function changeText(verb: "opens" | "closes", iso: string): string {
   const day = formatDayLabel(iso);
   const when = day === "Today" ? "" : `${day === "Tomorrow" ? "tomorrow" : day} `;
-  return `opens ${when}at ${formatTime(iso)}`;
+  return `${verb} ${when}${when ? "at " : ""}${formatTime(iso)}`;
+}
+
+/** "7:00 AM – 10:00 PM", "Open 24 hours" or "Closed" */
+function describeDay(intervals: [string, string][]): string {
+  if (intervals.length === 0) return "Closed";
+  const [first] = intervals;
+  if (intervals.length === 1 && Date.parse(first[1]) - Date.parse(first[0]) >= DAY_MS - 60 * 1000) {
+    return "Open 24 hours";
+  }
+  return intervals.map(([from, to]) => `${formatTime(from)} – ${formatTime(to)}`).join(", ");
 }
 
 /**
- * Opening hours from Google Places, loaded only when the user taps: every
- * lookup is billed, and most people opening a game don't need the hours.
- * fetchSpotHours also reuses a spot's recent result, so re-taps are free.
+ * Opening hours from OpenStreetMap, loaded when the user taps.
  * Give it a `key` per spot so the state resets when the spot changes.
  */
 export default function SpotHours({ spot }: SpotHoursProps) {
@@ -86,60 +90,51 @@ export default function SpotHours({ spot }: SpotHoursProps) {
   }
 
   const { hours } = state;
-  // Google requires crediting the source; plain text keeps every tap in the app
-  const attribution = <Text style={styles.attribution}>Hours from Google Maps</Text>;
+  // ODbL requires crediting OpenStreetMap; plain text keeps taps in the app
+  const attribution = (
+    <Text style={styles.attribution}>Hours from © OpenStreetMap contributors</Text>
+  );
 
-  if (hours.status !== "ok" || !hours.weekdayDescriptions) {
+  if (hours.status === "no_hours") {
     return (
       <View style={styles.block}>
-        <Text style={styles.muted}>
-          {hours.status === "no_match"
-            ? "No Google listing found for this spot."
-            : "No opening hours listed for this spot."}
-        </Text>
-        {hours.status === "no_hours" && attribution}
+        <Text style={styles.muted}>No opening hours listed for this spot.</Text>
       </View>
     );
   }
 
-  // Each line starts with its English weekday name ("Monday: 7:00 AM – …")
-  const weekday = new Date().toLocaleDateString("en-US", { weekday: "long" });
-  const todayIndex = hours.weekdayDescriptions.findIndex((line) =>
-    line.startsWith(weekday),
-  );
-  const today = hours.weekdayDescriptions[todayIndex]?.replace(/^[^:]+:\s*/, "");
-  const closedDown =
-    hours.businessStatus === "CLOSED_TEMPORARILY"
-      ? "Temporarily closed"
-      : hours.businessStatus === "CLOSED_PERMANENTLY"
-        ? "Permanently closed"
-        : null;
-
-  let summary: { text: string; color: string } | null = null;
-  if (closedDown) {
-    summary = { text: closedDown, color: COLORS.danger };
-  } else if (hours.openNow === true) {
-    summary = {
-      text: `Open now${hours.nextCloseTime ? ` · closes ${formatTime(hours.nextCloseTime)}` : ""}`,
-      color: COLORS.success,
-    };
-  } else if (hours.openNow === false) {
-    summary = {
-      text: `Closed${hours.nextOpenTime ? ` · ${opensAt(hours.nextOpenTime)}` : ""}`,
-      color: COLORS.danger,
-    };
+  // Hours exist but use syntax we can't evaluate: show them as posted
+  if (hours.status === "raw" || !hours.days) {
+    return (
+      <View style={styles.block}>
+        <Text style={styles.muted}>Posted hours: {hours.raw}</Text>
+        {attribution}
+      </View>
+    );
   }
+
+  const summary =
+    hours.openNow === true
+      ? {
+          text: `Open now${hours.nextChange ? ` · ${changeText("closes", hours.nextChange)}` : ""}`,
+          color: COLORS.success,
+        }
+      : {
+          text: `Closed${hours.nextChange ? ` · ${changeText("opens", hours.nextChange)}` : ""}`,
+          color: COLORS.danger,
+        };
 
   return (
     <View style={styles.block}>
-      {summary && (
-        <Text style={[styles.summary, { color: summary.color }]}>{summary.text}</Text>
-      )}
-      {today ? <Text style={styles.muted}>Today: {today}</Text> : null}
+      <Text style={[styles.summary, { color: summary.color }]}>{summary.text}</Text>
+      <Text style={styles.muted}>Today: {describeDay(hours.days[0].intervals)}</Text>
       {expanded &&
-        hours.weekdayDescriptions.map((line, i) => (
-          <Text key={line} style={[styles.dayLine, i === todayIndex && styles.today]}>
-            {line}
+        hours.days.map((day, i) => (
+          <Text key={day.date} style={[styles.dayLine, i === 0 && styles.today]}>
+            {i === 0
+              ? "Today"
+              : new Date(day.date).toLocaleDateString([], { weekday: "long" })}
+            : {describeDay(day.intervals)}
           </Text>
         ))}
       <View style={styles.row}>

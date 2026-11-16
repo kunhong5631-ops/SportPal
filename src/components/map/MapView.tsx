@@ -17,6 +17,8 @@ interface MapViewProps {
   showUserLocation?: boolean;
   /** Android: TextureView renders reliably inside a Modal, GLSurfaceView may not */
   inModal?: boolean;
+  /** Distance from the bottom edge for the Mapbox logo and ⓘ, clear of overlays */
+  ornamentBottom?: number;
   children?: React.ReactNode;
   onIdle?: (state: MapIdleState) => void;
   ref?: React.Ref<MapViewHandle>;
@@ -32,6 +34,7 @@ export default function GameMapView({
   styleURL = Mapbox.StyleURL.Light,
   showUserLocation = false,
   inModal = false,
+  ornamentBottom = 8,
   children,
   onIdle,
   ref,
@@ -65,9 +68,12 @@ export default function GameMapView({
           });
         }}
         compassEnabled={false}
-        logoEnabled={false}
         scaleBarEnabled={false}
-        attributionPosition={{ bottom: 8, left: 8 }}
+        // Mapbox's terms require its logo and attribution (ⓘ) to stay visible
+        logoEnabled
+        logoPosition={{ bottom: ornamentBottom, left: 8 }}
+        attributionEnabled
+        attributionPosition={{ bottom: ornamentBottom, left: 96 }}
       >
         {/* defaultSettings (not centerCoordinate) so re-renders never snap the camera back */}
         <Mapbox.Camera

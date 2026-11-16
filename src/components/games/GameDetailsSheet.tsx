@@ -280,10 +280,7 @@ export default function GameDetailsSheet({
         <View style={styles.activity}>
           <SpotActivityBadge activity={spotActivity} />
         </View>
-        <SpotHours
-          key={spotKey(game)}
-          spot={{ ...game, name: game.locationName }}
-        />
+        <SpotHours key={spotKey(game)} spot={{ ...game, name: game.locationName }} />
         <DirectionsButton spot={game} label={game.locationName} />
       </InfoRow>
 

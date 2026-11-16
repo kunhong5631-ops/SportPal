@@ -55,7 +55,7 @@ it is used, who can see it, and how to delete it.
 - To create and secure your account and keep you signed in.
 - To show games and tournaments on the map and let you host and join them.
 - To show who is playing, run tournament brackets, and deliver group chat messages.
-- To look up opening hours for a game's location when you ask for them.
+- To look up a spot's posted opening hours when you ask for them.
 - To keep the service working, prevent abuse and fix problems.
 
 We do **not** sell your information, show ads, or use your information for
@@ -83,9 +83,9 @@ their own privacy terms:
 - **Mapbox**: displays the map and powers place search. Mapbox receives the map
   area being viewed, search text you type, and your IP address. Mapbox usage
   telemetry is turned off in the app.
-- **Google Maps Platform (Places API)**: when you tap "See opening hours", our
-  server sends the spot's name and coordinates to Google to look up its hours.
-  No information about you is included in that request.
+- **OpenStreetMap (Overpass API)**: when you tap "See opening hours", our
+  server sends the spot's coordinates to an OpenStreetMap server to look up
+  posted hours. No information about you is included in that request.
 
 ## How long we keep information
 

@@ -115,6 +115,8 @@ export default function MapLocationPicker({
             styleURL={Mapbox.StyleURL.Street}
             showUserLocation={!!userLocation}
             inModal
+            // the bottom card overlaps the map's last 20px
+            ornamentBottom={28}
             onIdle={(state) => {
               centerRef.current = state.center;
             }}

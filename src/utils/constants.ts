@@ -65,7 +65,7 @@ export const SPORT_ICONS: Record<Sport, SportIconName> = {
   tennis: "tennis",
   pickleball: "table-tennis", // closest available glyph
   volleyball: "volleyball",
-  other: "whistle",
+  other: "creation", // sparkles
 };
 
 // Sensible starting roster size when a host picks a sport

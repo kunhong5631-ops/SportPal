@@ -228,6 +228,8 @@ export default function MapScreen() {
         ref={mapRef}
         initialCenter={initialCenter}
         showUserLocation={!!userLocation}
+        // just above the system navigation bar, below the "games in view" pill
+        ornamentBottom={insets.bottom + 4}
         onIdle={(state) => setBounds(state.bounds)}
       >
         <MarkerCluster groups={spots} now={now} onSpotPress={handleSpotPress} />
