@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import GameCard from "../src/components/games/GameCard";
 import GameDetailsSheet from "../src/components/games/GameDetailsSheet";
+import FeedbackSheet from "../src/components/profile/FeedbackSheet";
 import TournamentCard from "../src/components/tournaments/TournamentCard";
 import Avatar from "../src/components/ui/Avatar";
 import Button from "../src/components/ui/Button";
@@ -50,6 +51,7 @@ export default function ProfileScreen() {
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -279,6 +281,10 @@ export default function ProfileScreen() {
           <Pressable onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)} hitSlop={8}>
             <Text style={styles.legalLink}>Privacy Policy</Text>
           </Pressable>
+          <Text style={styles.legalDot}>·</Text>
+          <Pressable onPress={() => setFeedbackOpen(true)} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.legalLink}>Send feedback</Text>
+          </Pressable>
         </View>
         <Pressable
           onPress={confirmDeleteAccount}
@@ -295,6 +301,7 @@ export default function ProfileScreen() {
         </Pressable>
       </ScrollView>
 
+      <FeedbackSheet visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       <GameDetailsSheet
         visible={detailsOpen && !!selectedGame}
         game={selectedGame}

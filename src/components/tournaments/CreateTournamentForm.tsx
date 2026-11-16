@@ -28,6 +28,10 @@ interface CreateTournamentFormProps {
   knownSpots: SpotLocation[];
 }
 
+// Tournaments have no set length; assume about 3 hours of play when checking
+// that they finish by the 6 PM cutoff
+const TOURNAMENT_PLAY_MINUTES = 180;
+
 export default function CreateTournamentForm({
   visible,
   onClose,
@@ -133,7 +137,11 @@ export default function CreateTournamentForm({
         </Section>
 
         <Section label="When">
-          <TimeSlotPicker value={startTime} onChange={setStartTime} />
+          <TimeSlotPicker
+            value={startTime}
+            onChange={setStartTime}
+            durationMinutes={TOURNAMENT_PLAY_MINUTES}
+          />
         </Section>
 
         <Section label="Team size">

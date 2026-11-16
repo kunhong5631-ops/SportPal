@@ -1,14 +1,15 @@
-import { SpotGroup } from "../../utils/spots";
+import { SpotCluster } from "../../utils/spots";
 import GameMarker from "./GameMarker";
 
 interface MarkerClusterProps {
-  groups: SpotGroup[];
+  groups: SpotCluster[];
   now: number;
-  onSpotPress: (group: SpotGroup) => void;
+  onSpotPress: (group: SpotCluster) => void;
 }
 
-// Games at the same spot share one marker with a count badge; tapping it
-// lists them. (Mapbox recommends staying under ~100 MarkerViews at a time.)
+// Spots whose pins would overlap at the current zoom share one marker with a
+// count badge (see clusterSpots). Mapbox recommends staying under ~100
+// MarkerViews at a time, which clustering also helps with.
 export default function MarkerCluster({
   groups,
   now,

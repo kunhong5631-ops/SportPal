@@ -88,6 +88,17 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // In-app feedback: write-only for the sender; emailed to the developer by a Cloud Function
+    match /feedback/{feedbackId} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.category in ['Bug', 'Idea', 'Other']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 2000;
+      allow read, update, delete: if false;
+    }
+
     // Each user's private block list
     match /blocks/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;

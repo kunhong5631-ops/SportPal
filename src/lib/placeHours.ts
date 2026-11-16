@@ -23,7 +23,10 @@ interface SpotRequest {
 const getSpotHours = httpsCallable<
   SpotRequest & { timeZone: string; region: string | null },
   SpotHours
->(getFunctions(getApp()), "getSpotHours");
+>(getFunctions(getApp()), "getSpotHours", {
+  // A first lookup can wait on busy OpenStreetMap servers (function allows 120s)
+  timeout: 110 * 1000,
+});
 
 // Re-tapping, or other games at the same spot, reuse a recent answer
 const REUSE_MS = 10 * 60 * 1000;

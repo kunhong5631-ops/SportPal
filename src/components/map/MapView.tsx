@@ -24,6 +24,11 @@ interface MapViewProps {
   ref?: React.Ref<MapViewHandle>;
 }
 
+// Same inset as the "games in view" pill and other map overlays
+const ORNAMENT_LEFT = 16;
+// Mapbox wordmark width plus a small gap before the ⓘ button
+const LOGO_WIDTH = 88;
+
 export interface MapViewHandle {
   flyTo: (coords: LngLat, zoom?: number) => void;
 }
@@ -71,9 +76,10 @@ export default function GameMapView({
         scaleBarEnabled={false}
         // Mapbox's terms require its logo and attribution (ⓘ) to stay visible
         logoEnabled
-        logoPosition={{ bottom: ornamentBottom, left: 8 }}
+        // left edge lines up with the map's floating controls (16px inset)
+        logoPosition={{ bottom: ornamentBottom, left: ORNAMENT_LEFT }}
         attributionEnabled
-        attributionPosition={{ bottom: ornamentBottom, left: 96 }}
+        attributionPosition={{ bottom: ornamentBottom, left: ORNAMENT_LEFT + LOGO_WIDTH }}
       >
         {/* defaultSettings (not centerCoordinate) so re-renders never snap the camera back */}
         <Mapbox.Camera

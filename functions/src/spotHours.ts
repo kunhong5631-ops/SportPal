@@ -8,13 +8,17 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const OpeningHours = require("opening_hours");
 
-// Public Overpass servers are often busy; try the next if one is slow or down
+// Public Overpass servers are often busy or down, so all are asked at once and
+// the first good answer wins. Lookups are rare (cached ~30 days per spot), so
+// this stays well within their fair-use policies.
 const OVERPASS_URLS = [
   "https://overpass-api.de/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
 ];
-// Per server, sized so both attempts fit inside the function's 60s timeout
-const OVERPASS_TIMEOUT_MS = 27 * 1000;
+// Fits inside the function's timeout, with room to parse and cache the answer
+const OVERPASS_TIMEOUT_MS = 80 * 1000;
 // Identify ourselves, per the public Overpass instance's usage policy
 const OVERPASS_USER_AGENT = "SportPals/1.0 (pickup sports app; Firebase Cloud Functions)";
 const SEARCH_RADIUS_M = 150;
@@ -112,31 +116,40 @@ async function findOsmPlace(spot: HoursRequest): Promise<OsmPlace | null> {
     `[out:json][timeout:20];` +
     `nwr(around:${SEARCH_RADIUS_M},${spot.latitude},${spot.longitude})["opening_hours"];` +
     `out center tags 60;`;
-  let res: Response | null = null;
-  for (const url of OVERPASS_URLS) {
-    try {
-      const attempt = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          "User-Agent": OVERPASS_USER_AGENT,
-        },
-        body: "data=" + encodeURIComponent(query),
-        signal: AbortSignal.timeout(OVERPASS_TIMEOUT_MS),
-      });
-      if (attempt.ok) {
-        res = attempt;
-        break;
-      }
-      logger.warn("Overpass server error", { url, status: attempt.status });
-    } catch (e) {
-      logger.warn("Overpass server unreachable", { url, error: String(e) });
-    }
-  }
-  if (!res) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS);
+  let elements: OverpassElement[];
+  try {
+    elements = await Promise.any(
+      OVERPASS_URLS.map(async (url) => {
+        try {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "User-Agent": OVERPASS_USER_AGENT,
+            },
+            body: "data=" + encodeURIComponent(query),
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          // Busy servers sometimes answer 200 with an error page instead of JSON
+          const json = (await res.json()) as { elements?: OverpassElement[] };
+          if (!Array.isArray(json.elements)) throw new Error("No elements in response");
+          return json.elements;
+        } catch (e) {
+          if (!controller.signal.aborted) logger.warn("Overpass server failed", { url, error: String(e) });
+          throw e;
+        }
+      }),
+    );
+  } catch {
     throw new HttpsError("unavailable", "OpenStreetMap is busy right now. Try again shortly.");
+  } finally {
+    clearTimeout(timeout);
+    controller.abort(); // stop the slower servers once one has answered
   }
-  const { elements = [] } = (await res.json()) as { elements?: OverpassElement[] };
+
 
   const candidates = [];
   for (const el of elements) {
@@ -226,7 +239,7 @@ export function evaluateHours(place: OsmPlace, spot: HoursRequest, now = new Dat
  * request; one request at a time per instance keeps that safe.
  */
 export const getSpotHours = onCall(
-  { concurrency: 1, maxInstances: 5, timeoutSeconds: 60 },
+  { concurrency: 1, maxInstances: 5, timeoutSeconds: 120 },
   async (request): Promise<SpotHours> => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Sign in to see hours.");

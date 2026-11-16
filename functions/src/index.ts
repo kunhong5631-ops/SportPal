@@ -159,6 +159,9 @@ export const deleteAccount = onCall({ timeoutSeconds: 300 }, async (request) => 
   await db.doc(`users/${uid}`).delete();
   // their private block list (reports they filed are kept for safety review)
   await db.doc(`blocks/${uid}`).delete();
+  // feedback they sent (it can include their email address)
+  const feedback = await db.collection("feedback").where("uid", "==", uid).get();
+  await Promise.all(feedback.docs.map((d) => d.ref.delete()));
   // Last, so a failure above can be retried by the still-signed-in user
   await getAuth().deleteUser(uid);
 
@@ -173,3 +176,4 @@ export const deleteAccount = onCall({ timeoutSeconds: 300 }, async (request) => 
 });
 
 export { getSpotHours } from "./spotHours";
+export { emailFeedback } from "./feedback";

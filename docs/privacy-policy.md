@@ -39,6 +39,11 @@ it is used, who can see it, and how to delete it.
 - Locations you choose for games and tournaments are stored and shown to other
   users, because that's how people find them.
 
+**Feedback you send**
+- The feedback message, its type (bug, idea or other), your display name, device
+  type and app version. Your email address is included only if you choose to let
+  us reply. Feedback is emailed to us and deleted with your account.
+
 **Reports and blocks**
 - If you report content or a player, we store the report (including a copy of a
   reported message) so we can review it. Reports are visible only to us.

@@ -15,21 +15,29 @@ interface TimeSlotPickerProps {
   daysAhead?: number;
 }
 
-const FIRST_SLOT_HOUR = 6; // 6:00 AM
-const LAST_SLOT_HOUR = 22; // 10:00 PM
+const FIRST_SLOT_HOUR = 7; // 7:00 AM, earliest start
+// Everything must be over by 6 PM: many parks close around dusk and we can't
+// always look up their hours. The latest start depends on the duration.
+const LATEST_END_HOUR = 18; // 6:00 PM
 const SLOT_MINUTES = 30;
 const MIN_LEAD_MS = 10 * 60 * 1000;
 const MINUTE = 60 * 1000;
 
-function slotsForDay(day: Date, now: number): Date[] {
+/** True if something starting at `iso` and lasting this long ends by 6 PM that day. */
+export function endsByCutoff(iso: string, durationMinutes: number): boolean {
+  const start = new Date(iso);
+  const cutoff = new Date(start);
+  cutoff.setHours(LATEST_END_HOUR, 0, 0, 0);
+  return start.getTime() + durationMinutes * MINUTE <= cutoff.getTime();
+}
+
+function slotsForDay(day: Date, now: number, durationMinutes: number): Date[] {
   const slots: Date[] = [];
-  for (let h = FIRST_SLOT_HOUR; h <= LAST_SLOT_HOUR; h++) {
-    for (let m = 0; m < 60; m += SLOT_MINUTES) {
-      if (h === LAST_SLOT_HOUR && m > 0) break;
-      const slot = new Date(day);
-      slot.setHours(h, m, 0, 0);
-      if (slot.getTime() - now >= MIN_LEAD_MS) slots.push(slot);
-    }
+  const slot = new Date(day);
+  slot.setHours(FIRST_SLOT_HOUR, 0, 0, 0);
+  while (endsByCutoff(slot.toISOString(), durationMinutes)) {
+    if (slot.getTime() - now >= MIN_LEAD_MS) slots.push(new Date(slot));
+    slot.setMinutes(slot.getMinutes() + SLOT_MINUTES);
   }
   return slots;
 }
@@ -52,10 +60,10 @@ export default function TimeSlotPicker({
       if (i >= 0) return i;
     }
     // Late at night there's nothing left today, so start on tomorrow
-    return slotsForDay(days[0], now).length > 0 ? 0 : 1;
+    return slotsForDay(days[0], now, durationMinutes).length > 0 ? 0 : 1;
   });
 
-  const slots = slotsForDay(days[dayIndex], now);
+  const slots = slotsForDay(days[dayIndex], now, durationMinutes);
   // Busy when [slot, slot + duration) overlaps a taken range
   const isBusy = (slotStart: number) => {
     const slotEnd = slotStart + durationMinutes * MINUTE;
@@ -69,7 +77,7 @@ export default function TimeSlotPicker({
     const prev = new Date(value);
     const moved = new Date(days[index]);
     moved.setHours(prev.getHours(), prev.getMinutes(), 0, 0);
-    const valid = slotsForDay(days[index], now).some(
+    const valid = slotsForDay(days[index], now, durationMinutes).some(
       (s) => s.getTime() === moved.getTime(),
     );
     onChange(valid ? moved.toISOString() : null);
@@ -84,7 +92,7 @@ export default function TimeSlotPicker({
       >
         {days.map((day, i) => {
           const selected = i === dayIndex;
-          const disabled = slotsForDay(day, now).length === 0;
+          const disabled = slotsForDay(day, now, durationMinutes).length === 0;
           return (
             <Pressable
               key={day.toISOString()}
@@ -141,6 +149,9 @@ export default function TimeSlotPicker({
           );
         })}
       </ScrollView>
+      <Text style={styles.hint}>
+        Everything wraps up by 6:00 PM, so later start times aren&apos;t available.
+      </Text>
       {busyRanges.length > 0 && busyHint ? (
         <Text style={styles.hint}>{busyHint}</Text>
       ) : null}

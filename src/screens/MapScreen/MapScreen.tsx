@@ -30,14 +30,18 @@ import { useAuth } from "../../store/AuthContext";
 import { Game, Sport } from "../../types/game";
 import { LngLat, MapBounds, SpotLocation } from "../../types/map";
 import { Tournament } from "../../types/tournament";
-import { COLORS, DEFAULT_CENTER } from "../../utils/constants";
+import { COLORS, DEFAULT_CENTER, DEFAULT_ZOOM } from "../../utils/constants";
 import { isGameOver } from "../../utils/gameStatus";
 import { distanceKm, isWithinBounds, toPoint } from "../../utils/geo";
 import { gamesNearSpot, getSpotActivity } from "../../utils/spotActivity";
-import { groupBySpot, SpotGroup } from "../../utils/spots";
+import { clusterSpots, groupBySpot, mergeSpots, SpotCluster } from "../../utils/spots";
 
 type Sheet = "details" | "list" | "createGame" | "createTournament" | null;
 
+// A cluster this tight is one place: tapping it lists what's there
+const SAME_PLACE_KM = 0.15;
+// Past this zoom, tapping any cluster lists it rather than zooming further
+const MAX_CLUSTER_ZOOM = 16;
 // How long after opening the map a GPS fix may still re-center it
 const FIX_WAIT_MS = 15 * 1000;
 
@@ -57,6 +61,7 @@ export default function MapScreen() {
   const mapRef = useRef<MapViewHandle>(null);
   const [initialCenter, setInitialCenter] = useState<LngLat | null>(null);
   const [bounds, setBounds] = useState<MapBounds | null>(null);
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [selectedSport, setSelectedSport] = useState<Sport | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchActive, setSearchActive] = useState(false);
@@ -65,7 +70,8 @@ export default function MapScreen() {
   // current one to finish closing; stacking modals misbehaves on iOS.
   const [sheet, setSheet] = useState<Sheet>(null);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
-  const [listSpotKey, setListSpotKey] = useState<string | null>(null);
+  // Spots in the list sheet (one marker's worth); null = everything in view
+  const [listSpotKeys, setListSpotKeys] = useState<string[] | null>(null);
   const afterDismiss = useRef<(() => void) | null>(null);
   const handledLink = useRef<string | null>(null);
 
@@ -116,13 +122,15 @@ export default function MapScreen() {
       !blockedUserIds.includes(t.createdBy),
   );
   const spots = groupBySpot(visibleGames, visibleTournaments);
+  // Merge pins that would overlap on screen at the current zoom
+  const clusters = clusterSpots(spots, zoom);
   const spotsInView = bounds
     ? spots.filter((s) => isWithinBounds(s, bounds))
     : spots;
   const gamesInView = spotsInView.flatMap((s) => s.games);
   const tournamentsInView = spotsInView.flatMap((s) => s.tournaments);
-  const listSpot = listSpotKey
-    ? (spots.find((s) => s.key === listSpotKey) ?? null)
+  const listSpot = listSpotKeys
+    ? mergeSpots(spots.filter((sp) => listSpotKeys.includes(sp.key)))
     : null;
   const knownSpots: SpotLocation[] = [...games, ...tournaments].map((x) => ({
     name: x.locationName,
@@ -161,18 +169,27 @@ export default function MapScreen() {
       }),
     );
 
-  const openList = (spotKey: string | null) =>
+  const openList = (spotKeys: string[] | null) =>
     closeSheetThen(() => {
-      setListSpotKey(spotKey);
+      setListSpotKeys(spotKeys);
       setSheet("list");
     });
 
-  const handleSpotPress = (spot: SpotGroup) => {
+  const handleSpotPress = (cluster: SpotCluster) => {
     Keyboard.dismiss();
-    const total = spot.games.length + spot.tournaments.length;
-    if (total > 1) openList(spot.key);
-    else if (spot.games[0]) openGame(spot.games[0]);
-    else if (spot.tournaments[0]) openTournament(spot.tournaments[0]);
+    const total = cluster.games.length + cluster.tournaments.length;
+    if (total === 1) {
+      if (cluster.games[0]) openGame(cluster.games[0]);
+      else if (cluster.tournaments[0]) openTournament(cluster.tournaments[0]);
+      return;
+    }
+    // Effectively one place (or zoomed far in): list everything there.
+    // Spread across an area: zoom in so the pins separate.
+    if (cluster.spanKm <= SAME_PLACE_KM || zoom >= MAX_CLUSTER_ZOOM) {
+      openList(cluster.memberKeys);
+    } else {
+      mapRef.current?.flyTo([cluster.longitude, cluster.latitude], Math.min(zoom + 2, MAX_CLUSTER_ZOOM));
+    }
   };
 
   const closeSearch = () => {
@@ -230,9 +247,12 @@ export default function MapScreen() {
         showUserLocation={!!userLocation}
         // just above the system navigation bar, below the "games in view" pill
         ornamentBottom={insets.bottom + 4}
-        onIdle={(state) => setBounds(state.bounds)}
+        onIdle={(state) => {
+          setBounds(state.bounds);
+          setZoom(state.zoom);
+        }}
       >
-        <MarkerCluster groups={spots} now={now} onSpotPress={handleSpotPress} />
+        <MarkerCluster groups={clusters} now={now} onSpotPress={handleSpotPress} />
       </GameMapView>
 
       <View

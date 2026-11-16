@@ -25,7 +25,7 @@ import Chip from "../ui/Chip";
 import TextField from "../ui/TextField";
 import LocationPicker from "./LocationPicker";
 import SportPicker from "./SportPicker";
-import TimeSlotPicker from "./TimeSlotPicker";
+import TimeSlotPicker, { endsByCutoff } from "./TimeSlotPicker";
 
 interface CreateGameFormProps {
   visible: boolean;
@@ -75,6 +75,12 @@ export default function CreateGameForm({
   const changeSport = (s: Sport) => {
     setSport(s);
     if (!playersTouched) setPlayersNeeded(SPORT_DEFAULT_PLAYERS[s]);
+  };
+
+  const changeDuration = (minutes: number) => {
+    setDuration(minutes);
+    // A longer game may no longer finish by the 6 PM cutoff
+    if (startTime && !endsByCutoff(startTime, minutes)) setStartTime(null);
   };
 
   const changePlayers = (delta: number) => {
@@ -195,7 +201,7 @@ export default function CreateGameForm({
                 key={d}
                 label={formatDuration(d)}
                 selected={duration === d}
-                onPress={() => setDuration(d)}
+                onPress={() => changeDuration(d)}
               />
             ))}
           </View>
