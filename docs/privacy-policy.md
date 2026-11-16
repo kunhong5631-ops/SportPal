@@ -39,6 +39,11 @@ it is used, who can see it, and how to delete it.
 - Locations you choose for games and tournaments are stored and shown to other
   users, because that's how people find them.
 
+**Reports and blocks**
+- If you report content or a player, we store the report (including a copy of a
+  reported message) so we can review it. Reports are visible only to us.
+- Your list of blocked players is private to you; blocked players aren't told.
+
 **Technical information**
 
 - Our service providers (listed below) may log technical data such as IP
@@ -88,6 +93,8 @@ their own privacy terms:
 - **Games and their group chats** are deleted automatically 30 days after the
   game ends.
 - **Tournaments** are deleted automatically about 30 days after they take place.
+- Your block list is deleted with your account. Reports you filed are kept for
+  safety review, since they may concern another user's behavior.
 - Operational logs kept by our service providers are deleted on their standard
   schedules.
 

@@ -112,6 +112,36 @@ export function setMatchWinner(
   return advanceWinners(updated);
 }
 
+/** Records a final score; the higher score wins and advances. */
+export function setMatchScore(
+  bracket: BracketRound[],
+  roundIndex: number,
+  matchIndex: number,
+  scoreA: number,
+  scoreB: number,
+): BracketRound[] {
+  if (![scoreA, scoreB].every((s) => Number.isInteger(s) && s >= 0)) {
+    throw new Error("Scores must be whole numbers.");
+  }
+  if (scoreA === scoreB) {
+    throw new Error("A match can't end in a tie. Enter the final score with a winner.");
+  }
+  const match = bracket[roundIndex]?.matches[matchIndex];
+  if (!match?.teamAId || !match.teamBId) {
+    throw new Error("This match isn't ready yet.");
+  }
+  const updated = setMatchWinner(
+    bracket,
+    roundIndex,
+    matchIndex,
+    scoreA > scoreB ? match.teamAId : match.teamBId,
+  );
+  const scored = updated[roundIndex].matches[matchIndex];
+  scored.teamAScore = scoreA;
+  scored.teamBScore = scoreB;
+  return updated;
+}
+
 export function isBracketComplete(bracket: BracketRound[]): boolean {
   const finalRound = bracket[bracket.length - 1];
   return !!finalRound && finalRound.matches.every((m) => m.winnerId !== null);

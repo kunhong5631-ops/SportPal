@@ -2,8 +2,9 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
 import { type ComponentProps, type ReactNode, useRef, useState } from "react";
-import { Alert, Share, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { useGames } from "../../hooks/useGames";
+import { useModeration } from "../../hooks/useModeration";
 import { useNow } from "../../hooks/useNow";
 import { useUserLocation } from "../../hooks/useUserLocation";
 import { useUserProfiles } from "../../hooks/useUserProfiles";
@@ -58,6 +59,7 @@ export default function GameDetailsSheet({
   const now = useNow(30 * 1000);
   const userLocation = useUserLocation();
   const { items: allGames } = useGames();
+  const moderation = useModeration();
   const profiles = useUserProfiles(game?.participantIds ?? []);
   const [busy, setBusy] = useState<Busy>(null);
   // Navigation waits until the sheet's modal is gone, or the modal would cover the new screen
@@ -322,7 +324,28 @@ export default function GameDetailsSheet({
         hostId={game.createdBy}
         currentUid={uid}
         openSlots={left}
+        onPressPlayer={moderation.showUserActions}
       />
+
+      {!isHost && (
+        <Pressable
+          onPress={() =>
+            moderation.report({
+              type: "game",
+              gameId: game.id,
+              userId: game.createdBy,
+              title: game.title,
+            })
+          }
+          hitSlop={8}
+          style={styles.reportLink}
+          accessibilityRole="button"
+        >
+          <Text style={styles.reportText}>Report this game</Text>
+        </Pressable>
+      )}
+      {/* Rendered inside the sheet so it opens on top of it */}
+      {moderation.reportSheet}
     </BottomSheet>
   );
 }
@@ -394,4 +417,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   secondaryRow: { flexDirection: "row", gap: 10 },
+  reportLink: { alignSelf: "center", marginTop: 20, padding: 4 },
+  reportText: { fontSize: 12, color: COLORS.textFaint, textDecorationLine: "underline" },
 });

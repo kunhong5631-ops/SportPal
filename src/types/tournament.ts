@@ -37,6 +37,8 @@ export interface Tournament {
   longitude: number;
   startTime: string;
   createdBy: string;
+  /** Users the organizer has allowed to enter match scores */
+  scorekeeperIds: string[];
   maxTeams: number;
   maxParticipants: number; // maxTeams * teamSize
   teamSize: number;

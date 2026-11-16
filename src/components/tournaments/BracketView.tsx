@@ -8,15 +8,15 @@ interface BracketViewProps {
   bracket: BracketRound[];
   teams: TournamentTeam[];
   myTeamId?: string;
-  /** When set, tapping a team in a ready match reports it as the winner */
-  onPickWinner?: (match: BracketMatch, winnerId: string) => void;
+  /** When set (organizer/scorekeeper), tapping a ready match opens score entry */
+  onSelectMatch?: (match: BracketMatch) => void;
 }
 
 export default function BracketView({
   bracket,
   teams,
   myTeamId,
-  onPickWinner,
+  onSelectMatch,
 }: BracketViewProps) {
   const teamName = (id: string | null) =>
     id ? (teams.find((t) => t.id === id)?.name ?? "TBD") : "TBD";
@@ -37,24 +37,28 @@ export default function BracketView({
               const isBye =
                 round.roundIndex === 0 && (!match.teamAId || !match.teamBId);
               const ready = !!match.teamAId && !!match.teamBId && !match.winnerId;
-              const canPick = ready && !!onPickWinner;
+              const canScore = ready && !!onSelectMatch;
               return (
-                <View key={match.id} style={[styles.match, ready && styles.matchReady]}>
+                <Pressable
+                  key={match.id}
+                  disabled={!canScore}
+                  onPress={() => onSelectMatch?.(match)}
+                  style={[styles.match, ready && styles.matchReady]}
+                  accessibilityRole={canScore ? "button" : undefined}
+                  accessibilityHint={canScore ? "Enter the final score" : undefined}
+                >
                   {[match.teamAId, match.teamBId].map((teamId, i) => {
                     const won = !!teamId && match.winnerId === teamId;
                     const lost = !!match.winnerId && !!teamId && !won;
+                    const score = i === 0 ? match.teamAScore : match.teamBScore;
                     return (
-                      <Pressable
+                      <View
                         key={i}
-                        disabled={!canPick || !teamId}
-                        onPress={() => teamId && onPickWinner?.(match, teamId)}
                         style={[
                           styles.slot,
                           won && styles.slotWon,
                           teamId === myTeamId && styles.slotMine,
                         ]}
-                        accessibilityRole={canPick ? "button" : undefined}
-                        accessibilityHint={canPick ? "Mark as winner" : undefined}
                       >
                         <Text
                           style={[
@@ -66,11 +70,16 @@ export default function BracketView({
                         >
                           {isBye && !teamId ? "Bye" : teamName(teamId)}
                         </Text>
-                        {won && <Ionicons name="checkmark-circle" size={14} color={COLORS.success} />}
-                      </Pressable>
+                        {score != null ? (
+                          <Text style={[styles.score, won && styles.scoreWon]}>{score}</Text>
+                        ) : won ? (
+                          <Ionicons name="checkmark-circle" size={14} color={COLORS.success} />
+                        ) : null}
+                      </View>
                     );
                   })}
-                </View>
+                  {canScore && <Text style={styles.enterScore}>Tap to enter score</Text>}
+                </Pressable>
               );
             })}
           </View>
@@ -114,4 +123,13 @@ const styles = StyleSheet.create({
   slotText: { flexShrink: 1, fontSize: 13, fontWeight: "600", color: COLORS.text },
   slotTbd: { color: COLORS.textFaint, fontWeight: "500" },
   slotLost: { color: COLORS.textFaint, textDecorationLine: "line-through" },
+  score: { fontSize: 14, fontWeight: "700", color: COLORS.textMuted },
+  scoreWon: { color: COLORS.success },
+  enterScore: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.primary,
+    textAlign: "center",
+    marginTop: 2,
+  },
 });

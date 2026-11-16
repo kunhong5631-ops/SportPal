@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { Image } from "expo-image";
 import type { ReactNode } from "react";
 import {
   KeyboardAvoidingView,
@@ -35,9 +35,12 @@ export default function AuthLayout({
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.brand}>
-          <View style={styles.logo}>
-            <MaterialCommunityIcons name="basketball" size={28} color={COLORS.white} />
-          </View>
+          <Image
+            source={require("../../../assets/images/icon.png")}
+            style={styles.logo}
+            contentFit="cover"
+            accessibilityIgnoresInvertColors
+          />
           <Text style={styles.brandName}>SportPals</Text>
         </View>
 
@@ -55,14 +58,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.white },
   content: { flexGrow: 1, paddingHorizontal: 24 },
   brand: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 32 },
-  logo: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: COLORS.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  // the app icon, rounded like it appears on the home screen
+  logo: { width: 48, height: 48, borderRadius: 12 },
   brandName: { fontSize: 22, fontWeight: "800", color: COLORS.text },
   title: { fontSize: 28, fontWeight: "700", color: COLORS.text },
   subtitle: { fontSize: 15, color: COLORS.textMuted, marginTop: 6, marginBottom: 24 },

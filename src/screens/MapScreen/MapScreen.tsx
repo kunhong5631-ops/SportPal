@@ -25,18 +25,21 @@ import CreateGameFAB from "../../components/ui/CreateGameFAB";
 import ProfileButton from "../../components/ui/ProfileButton";
 import { useGames, useTournaments } from "../../hooks/useGames";
 import { useNow } from "../../hooks/useNow";
-import { locateUser, useUserLocation } from "../../hooks/useUserLocation";
+import { quickLocateUser, useUserLocation } from "../../hooks/useUserLocation";
 import { useAuth } from "../../store/AuthContext";
 import { Game, Sport } from "../../types/game";
 import { LngLat, MapBounds, SpotLocation } from "../../types/map";
 import { Tournament } from "../../types/tournament";
 import { COLORS, DEFAULT_CENTER } from "../../utils/constants";
 import { isGameOver } from "../../utils/gameStatus";
-import { isWithinBounds } from "../../utils/geo";
+import { distanceKm, isWithinBounds, toPoint } from "../../utils/geo";
 import { gamesNearSpot, getSpotActivity } from "../../utils/spotActivity";
 import { groupBySpot, SpotGroup } from "../../utils/spots";
 
 type Sheet = "details" | "list" | "createGame" | "createTournament" | null;
+
+// How long after opening the map a GPS fix may still re-center it
+const FIX_WAIT_MS = 15 * 1000;
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -44,7 +47,7 @@ function plural(n: number, word: string) {
 
 export default function MapScreen() {
   const insets = useSafeAreaInsets();
-  const { user, profile } = useAuth();
+  const { user, profile, blockedUserIds } = useAuth();
   const now = useNow();
   const userLocation = useUserLocation();
   const { items: games, loading: gamesLoading, error: gamesError } = useGames();
@@ -66,28 +69,51 @@ export default function MapScreen() {
   const afterDismiss = useRef<(() => void) | null>(null);
   const handledLink = useRef<string | null>(null);
 
+  // Show the map right away from the last known position (or the default
+  // area) instead of waiting seconds for GPS; glide over once a fix arrives.
+  const awaitingFix = useRef(true);
   useEffect(() => {
     let cancelled = false;
-    locateUser().then((coords) => {
+    quickLocateUser().then((coords) => {
       if (!cancelled) setInitialCenter(coords ?? DEFAULT_CENTER);
     });
+    // After this, the user is likely exploring the map; don't move it on them
+    const stopWaiting = setTimeout(() => {
+      awaitingFix.current = false;
+    }, FIX_WAIT_MS);
     return () => {
       cancelled = true;
+      clearTimeout(stopWaiting);
     };
   }, []);
+
+  useEffect(() => {
+    if (!awaitingFix.current || !initialCenter || !userLocation) return;
+    // The cached position may match where the map opened while a fresher
+    // fix is still coming, so keep waiting until there's a real move to make
+    if (distanceKm(toPoint(initialCenter), toPoint(userLocation)) > 0.3) {
+      awaitingFix.current = false;
+      mapRef.current?.flyTo(userLocation);
+    }
+  }, [initialCenter, userLocation]);
 
   const selectedGame = games.find((g) => g.id === selectedGameId) ?? null;
   // A selected game can vanish (host cancelled it); treat that as no sheet
   const activeSheet: Sheet =
     sheet === "details" && !selectedGame ? null : sheet;
 
+  // Hosted by someone you've blocked → hidden everywhere on the map and in search
   const visibleGames = games.filter(
     (g) =>
-      !isGameOver(g, now) && (!selectedSport || g.sport === selectedSport),
+      !isGameOver(g, now) &&
+      (!selectedSport || g.sport === selectedSport) &&
+      !blockedUserIds.includes(g.createdBy),
   );
   const visibleTournaments = tournaments.filter(
     (t) =>
-      t.status !== "completed" && (!selectedSport || t.sport === selectedSport),
+      t.status !== "completed" &&
+      (!selectedSport || t.sport === selectedSport) &&
+      !blockedUserIds.includes(t.createdBy),
   );
   const spots = groupBySpot(visibleGames, visibleTournaments);
   const spotsInView = bounds

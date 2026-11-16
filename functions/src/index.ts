@@ -336,6 +336,8 @@ export const deleteAccount = onCall({ timeoutSeconds: 300 }, async (request) => 
   }
 
   await db.doc(`users/${uid}`).delete();
+  // their private block list (reports they filed are kept for safety review)
+  await db.doc(`blocks/${uid}`).delete();
   // Last, so a failure above can be retried by the still-signed-in user
   await getAuth().deleteUser(uid);
 

@@ -95,8 +95,24 @@ export const DEFAULT_GAME_DURATION = 90;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 50;
 
-export const TEAM_SIZE_OPTIONS = [1, 2, 3, 5];
+const DEFAULT_TEAM_SIZES = [1, 2, 3, 5];
+// Racquet sports are played as singles or doubles
+const TEAM_SIZES_BY_SPORT: Partial<Record<Sport, number[]>> = {
+  tennis: [1, 2],
+  pickleball: [1, 2],
+};
+
+export function teamSizeOptions(sport: Sport): number[] {
+  return TEAM_SIZES_BY_SPORT[sport] ?? DEFAULT_TEAM_SIZES;
+}
+
 export const MAX_TEAMS_OPTIONS = [4, 8, 16];
 
 export const DEFAULT_CENTER: LngLat = [-76.1474, 43.0481]; // Syracuse, NY
 export const DEFAULT_ZOOM = 12;
+
+// Public legal pages (docs/ published with GitHub Pages).
+// TODO before release: replace with your real GitHub Pages address.
+export const LEGAL_SITE_URL = "https://YOUR-GITHUB-USERNAME.github.io/sportPals";
+export const TERMS_URL = `${LEGAL_SITE_URL}/terms`;
+export const PRIVACY_URL = `${LEGAL_SITE_URL}/privacy-policy`;

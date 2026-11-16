@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -19,6 +20,7 @@ import Button from "../src/components/ui/Button";
 import Chip from "../src/components/ui/Chip";
 import ScreenHeader from "../src/components/ui/ScreenHeader";
 import { useNow } from "../src/hooks/useNow";
+import { useUserProfiles } from "../src/hooks/useUserProfiles";
 import { auth } from "../src/lib/firebase";
 import { subscribeToUserGames } from "../src/lib/games";
 import { subscribeToUserTournaments } from "../src/lib/tournaments";
@@ -27,6 +29,8 @@ import { Game } from "../src/types/game";
 import { Tournament } from "../src/types/tournament";
 import {
   COLORS,
+  PRIVACY_URL,
+  TERMS_URL,
   SPORT_COLORS,
   SPORT_ICONS,
   SPORT_LABELS,
@@ -37,7 +41,8 @@ import { isGameOver } from "../src/utils/gameStatus";
 const RECENT_GAMES_SHOWN = 5;
 
 export default function ProfileScreen() {
-  const { user, profile, signOut, deleteAccount } = useAuth();
+  const { user, profile, signOut, deleteAccount, blockedUserIds, unblockUser } = useAuth();
+  const blockedProfiles = useUserProfiles(blockedUserIds);
   const insets = useSafeAreaInsets();
   const now = useNow();
   const [games, setGames] = useState<Game[] | null>(null);
@@ -229,6 +234,36 @@ export default function ProfileScreen() {
           </Section>
         )}
 
+        {blockedUserIds.length > 0 && (
+          <Section title="Blocked players">
+            <Text style={styles.blockedHint}>
+              You don&apos;t see their games, tournaments or messages. Tap to unblock.
+            </Text>
+            <View style={styles.blockedRow}>
+              {blockedUserIds.map((id) => {
+                const name = blockedProfiles.get(id)?.displayName ?? "Player";
+                return (
+                  <Chip
+                    key={id}
+                    label={name}
+                    removable
+                    onPress={() =>
+                      Alert.alert(`Unblock ${name}?`, "You'll see their games and messages again.", [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Unblock",
+                          onPress: () =>
+                            unblockUser(id).catch((e) => showError("Couldn't unblock", e)),
+                        },
+                      ])
+                    }
+                  />
+                );
+              })}
+            </View>
+          </Section>
+        )}
+
         <Button
           title="Sign out"
           variant="danger"
@@ -236,6 +271,15 @@ export default function ProfileScreen() {
           onPress={confirmSignOut}
           style={styles.signOut}
         />
+        <View style={styles.legalRow}>
+          <Pressable onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)} hitSlop={8}>
+            <Text style={styles.legalLink}>Terms of Use</Text>
+          </Pressable>
+          <Text style={styles.legalDot}>·</Text>
+          <Pressable onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)} hitSlop={8}>
+            <Text style={styles.legalLink}>Privacy Policy</Text>
+          </Pressable>
+        </View>
         <Pressable
           onPress={confirmDeleteAccount}
           disabled={deleting}
@@ -328,6 +372,17 @@ const styles = StyleSheet.create({
   empty: { alignItems: "flex-start", gap: 10, paddingVertical: 8 },
   emptyText: { fontSize: 14, color: COLORS.textFaint },
   signOut: { marginTop: 32 },
-  deleteAccount: { alignSelf: "center", marginTop: 20, padding: 8 },
+  blockedHint: { fontSize: 13, color: COLORS.textMuted, marginBottom: 10 },
+  blockedRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  deleteAccount: { alignSelf: "center", marginTop: 8, padding: 8 },
+  legalRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 20,
+  },
+  legalLink: { fontSize: 13, color: COLORS.textMuted },
+  legalDot: { fontSize: 13, color: COLORS.textFaint },
   deleteAccountText: { fontSize: 13, fontWeight: "600", color: COLORS.textMuted },
 });

@@ -21,6 +21,11 @@ import React, {
   useState,
 } from "react";
 import { deleteMyAccount } from "../lib/account";
+import {
+  blockUser as blockUserInDb,
+  subscribeToBlockedUsers,
+  unblockUser as unblockUserInDb,
+} from "../lib/moderation";
 import { auth, firestore } from "../lib/firebase";
 import { cacheUserProfile } from "../lib/users";
 import { UserProfile } from "../types/user";
@@ -40,6 +45,10 @@ interface AuthContextValue {
   updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
   /** Permanently deletes the account and its data, then signs out */
   deleteAccount: () => Promise<void>;
+  /** People you've blocked: their games and messages are hidden from you */
+  blockedUserIds: string[];
+  blockUser: (uid: string) => Promise<void>;
+  unblockUser: (uid: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -78,6 +87,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const pendingDisplayName = useRef<string | null>(null);
   // While deleting, the profile vanishing is expected: don't re-create it
   const deletingAccount = useRef(false);
+  // Keyed by uid, like the profile, so one user's block list never leaks to the next
+  const [blockState, setBlockState] = useState<{ uid: string; ids: string[] } | null>(null);
 
   useEffect(
     () =>
@@ -138,6 +149,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     );
   }, [user]);
 
+  useEffect(() => {
+    if (!user) return;
+    return subscribeToBlockedUsers(
+      user.uid,
+      (ids) => setBlockState({ uid: user.uid, ids }),
+      (e) => {
+        if (auth.currentUser) console.warn("Block list subscription failed", e);
+      },
+    );
+  }, [user]);
+
   const signUp = async (
     email: string,
     password: string,
@@ -173,6 +195,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     deletingAccount.current = false;
   };
 
+  const blockedUserIds = user && blockState?.uid === user.uid ? blockState.ids : [];
+
+  const blockUser = async (uid: string) => {
+    if (user && uid !== user.uid) await blockUserInDb(user.uid, uid);
+  };
+
+  const unblockUser = async (uid: string) => {
+    if (user) await unblockUserInDb(user.uid, uid);
+  };
+
   const resetPassword = async (email: string) => {
     await sendPasswordResetEmail(auth, email);
   };
@@ -203,6 +235,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         resetPassword,
         updateProfile,
         deleteAccount,
+        blockedUserIds,
+        blockUser,
+        unblockUser,
       }}
     >
       {children}

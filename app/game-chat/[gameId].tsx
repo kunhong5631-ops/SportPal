@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Pressable,
@@ -16,6 +17,7 @@ import Avatar from "../../src/components/ui/Avatar";
 import ScreenHeader from "../../src/components/ui/ScreenHeader";
 import { MAX_MESSAGE_LENGTH, sendGameMessage, subscribeToGameChat } from "../../src/lib/chat";
 import { subscribeToGame } from "../../src/lib/games";
+import { useModeration } from "../../src/hooks/useModeration";
 import { useAuth } from "../../src/store/AuthContext";
 import { ChatMessage } from "../../src/types/chat";
 import { Game } from "../../src/types/game";
@@ -28,7 +30,8 @@ const TIME_GAP_MS = 15 * 60 * 1000;
 
 export default function GameChatScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
-  const { user, profile } = useAuth();
+  const { user, profile, blockedUserIds } = useAuth();
+  const moderation = useModeration();
   const insets = useSafeAreaInsets();
   const [game, setGame] = useState<Game | null | undefined>(undefined);
   const [messages, setMessages] = useState<ChatMessage[]>([]); // newest first
@@ -67,9 +70,34 @@ export default function GameChatScreen() {
     }
   };
 
+  // Messages from people you've blocked are hidden
+  const visibleMessages = messages.filter((m) => !blockedUserIds.includes(m.senderId));
+
+  const showMessageActions = (message: ChatMessage) =>
+    Alert.alert(message.senderName, undefined, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Report message",
+        onPress: () =>
+          gameId &&
+          moderation.report({
+            type: "message",
+            gameId,
+            messageId: message.id,
+            userId: message.senderId,
+            text: message.text,
+          }),
+      },
+      {
+        text: "Block",
+        style: "destructive",
+        onPress: () => moderation.confirmBlock(message.senderId, message.senderName),
+      },
+    ]);
+
   const renderMessage = ({ item, index }: { item: ChatMessage; index: number }) => {
-    const older = messages[index + 1];
-    const newer = messages[index - 1];
+    const older = visibleMessages[index + 1];
+    const newer = visibleMessages[index - 1];
     const isMe = item.senderId === user?.uid;
     const showTime =
       !older ||
@@ -106,14 +134,19 @@ export default function GameChatScreen() {
               )}
             </View>
           )}
-          <View style={[styles.bubble, isMe ? styles.bubbleMe : styles.bubbleOther]}>
+          <Pressable
+            onLongPress={isMe ? undefined : () => showMessageActions(item)}
+            delayLongPress={350}
+            style={[styles.bubble, isMe ? styles.bubbleMe : styles.bubbleOther]}
+            accessibilityHint={isMe ? undefined : "Long press to report or block"}
+          >
             {!isMe && firstInGroup && (
               <Text style={styles.senderName}>{item.senderName}</Text>
             )}
             <Text style={[styles.messageText, isMe && styles.messageTextMe]}>
               {item.text}
             </Text>
-          </View>
+          </Pressable>
         </View>
       </View>
     );
@@ -129,7 +162,7 @@ export default function GameChatScreen() {
   } else {
     body = (
       <>
-        {messages.length === 0 ? (
+        {visibleMessages.length === 0 ? (
           // Kept outside the inverted list, which would render it upside down
           <View style={styles.centered}>
             <Text style={styles.emptyText}>
@@ -139,7 +172,7 @@ export default function GameChatScreen() {
         ) : (
           <FlatList
             inverted
-            data={messages}
+            data={visibleMessages}
             keyExtractor={(item) => item.id}
             renderItem={renderMessage}
             contentContainerStyle={styles.messageList}
@@ -186,6 +219,7 @@ export default function GameChatScreen() {
         bordered
       />
       {body}
+      {moderation.reportSheet}
     </KeyboardAvoidingView>
   );
 }

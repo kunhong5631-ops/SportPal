@@ -1,11 +1,12 @@
 import { router } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput } from "react-native";
 import AuthLayout from "../../src/components/auth/AuthLayout";
 import Button from "../../src/components/ui/Button";
 import TextField from "../../src/components/ui/TextField";
 import { useAuth } from "../../src/store/AuthContext";
-import { COLORS } from "../../src/utils/constants";
+import { COLORS, PRIVACY_URL, TERMS_URL } from "../../src/utils/constants";
 import { authErrorMessage } from "../../src/utils/errors";
 
 const MIN_PASSWORD = 6;
@@ -99,6 +100,17 @@ export default function SignupScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       <Button title="Sign up" onPress={handleSignup} loading={loading} />
+      <Text style={styles.legal}>
+        By signing up, you agree to the{" "}
+        <Text style={styles.legalLink} onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)}>
+          Terms of Use
+        </Text>{" "}
+        (no tolerance for abusive behavior or objectionable content) and the{" "}
+        <Text style={styles.legalLink} onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)}>
+          Privacy Policy
+        </Text>
+        .
+      </Text>
     </AuthLayout>
   );
 }
@@ -108,4 +120,6 @@ const styles = StyleSheet.create({
   error: { color: COLORS.danger, fontSize: 14 },
   footer: { marginTop: 24, alignItems: "center" },
   footerText: { fontSize: 14, color: COLORS.textMuted },
+  legal: { fontSize: 12, lineHeight: 17, color: COLORS.textMuted, textAlign: "center" },
+  legalLink: { color: COLORS.primary, fontWeight: "600" },
 });

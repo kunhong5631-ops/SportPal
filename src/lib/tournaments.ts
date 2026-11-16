@@ -1,11 +1,14 @@
 import {
   addDoc,
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
   onSnapshot,
   query,
   runTransaction,
+  updateDoc,
   where,
   type DocumentData,
 } from "@react-native-firebase/firestore";
@@ -19,7 +22,7 @@ import {
   MIN_TEAMS,
   generateBracket,
   isBracketComplete,
-  setMatchWinner,
+  setMatchScore,
 } from "../utils/bracket";
 import { isSport } from "../utils/constants";
 import { assignTeams } from "../utils/teamAssignment";
@@ -42,6 +45,7 @@ function toTournament(id: string, data: DocumentData): Tournament {
     longitude: data.longitude,
     startTime: data.startTime,
     createdBy: data.createdBy,
+    scorekeeperIds: data.scorekeeperIds ?? [],
     teamSize,
     // Older tournaments only stored maxParticipants
     maxTeams:
@@ -66,6 +70,7 @@ export async function createTournament(
     ...tournament,
     maxParticipants: tournament.maxTeams * tournament.teamSize,
     createdBy: organizerUid,
+    scorekeeperIds: [],
     participantIds: organizerPlays ? [organizerUid] : [],
     preformedTeams: [],
     teams: [],
@@ -242,21 +247,36 @@ export function startTournament(tournamentId: string) {
   });
 }
 
-export function reportMatchWinner(
+/** Organizer or scorekeeper: records a match's final score; the higher score advances. */
+export function reportMatchScore(
   tournamentId: string,
   roundIndex: number,
   matchIndex: number,
-  winnerId: string,
+  scoreA: number,
+  scoreB: number,
 ) {
   return updateTournament(tournamentId, (t) => {
     if (t.status !== "in_progress") {
       throw new Error("This tournament isn't in progress.");
     }
-    const bracket = setMatchWinner(t.bracket, roundIndex, matchIndex, winnerId);
+    const bracket = setMatchScore(t.bracket, roundIndex, matchIndex, scoreA, scoreB);
     return {
       bracket,
       status: isBracketComplete(bracket) ? "completed" : "in_progress",
     };
+  });
+}
+
+/** Organizer only: lets another user enter match scores. */
+export async function addScorekeeper(tournamentId: string, uid: string): Promise<void> {
+  await updateDoc(doc(firestore, TOURNAMENTS, tournamentId), {
+    scorekeeperIds: arrayUnion(uid),
+  });
+}
+
+export async function removeScorekeeper(tournamentId: string, uid: string): Promise<void> {
+  await updateDoc(doc(firestore, TOURNAMENTS, tournamentId), {
+    scorekeeperIds: arrayRemove(uid),
   });
 }
 

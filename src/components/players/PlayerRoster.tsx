@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { UserProfile } from "../../types/user";
 import { COLORS } from "../../utils/constants";
 import Avatar from "../ui/Avatar";
@@ -9,6 +9,8 @@ interface PlayerRosterProps {
   hostId?: string;
   currentUid?: string;
   openSlots?: number;
+  /** Tapping someone else (e.g. to report or block them) */
+  onPressPlayer?: (uid: string, name: string) => void;
 }
 
 const MAX_OPEN_SLOTS_SHOWN = 3;
@@ -20,6 +22,7 @@ export default function PlayerRoster({
   hostId,
   currentUid,
   openSlots = 0,
+  onPressPlayer,
 }: PlayerRosterProps) {
   // Host first, then you, then everyone else in join order
   const ordered = [...playerIds].sort(
@@ -41,8 +44,14 @@ export default function PlayerRoster({
           uid === currentUid
             ? "You"
             : (profile?.displayName.split(" ")[0] ?? "Player");
+        const fullName = profile?.displayName ?? "Player";
         return (
-          <View key={uid} style={styles.player}>
+          <Pressable
+            key={uid}
+            style={styles.player}
+            disabled={!onPressPlayer || uid === currentUid}
+            onPress={() => onPressPlayer?.(uid, fullName)}
+          >
             <Avatar
               profile={
                 profile ?? {
@@ -57,7 +66,7 @@ export default function PlayerRoster({
               {name}
             </Text>
             {uid === hostId && <Text style={styles.host}>Host</Text>}
-          </View>
+          </Pressable>
         );
       })}
       {Array.from({ length: Math.min(openSlots, MAX_OPEN_SLOTS_SHOWN) }, (_, i) => (

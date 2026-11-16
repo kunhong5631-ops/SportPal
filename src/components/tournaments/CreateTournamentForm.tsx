@@ -8,7 +8,7 @@ import {
   COLORS,
   MAX_TEAMS_OPTIONS,
   SPORT_LABELS,
-  TEAM_SIZE_OPTIONS,
+  teamSizeOptions,
 } from "../../utils/constants";
 import { showError } from "../../utils/errors";
 import LocationPicker from "../games/LocationPicker";
@@ -44,6 +44,14 @@ export default function CreateTournamentForm({
   const [organizerPlays, setOrganizerPlays] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const createdId = useRef<string | null>(null);
+
+  const sizeOptions = teamSizeOptions(sport);
+  const changeSport = (next: Sport) => {
+    setSport(next);
+    // e.g. 5v5 basketball → tennis, which is only singles or doubles
+    const allowed = teamSizeOptions(next);
+    if (!allowed.includes(teamSize)) setTeamSize(allowed[0]);
+  };
 
   const defaultTitle = `${SPORT_LABELS[sport]} ${formatTeamFormat(teamSize)} Tournament`;
   const canSubmit = !!location && !!startTime && !!user;
@@ -113,7 +121,7 @@ export default function CreateTournamentForm({
     >
       <View style={styles.form}>
         <Section label="Sport">
-          <SportPicker value={sport} onChange={setSport} />
+          <SportPicker value={sport} onChange={changeSport} />
         </Section>
 
         <Section label="Where">
@@ -130,7 +138,7 @@ export default function CreateTournamentForm({
 
         <Section label="Team size">
           <View style={styles.wrap}>
-            {TEAM_SIZE_OPTIONS.map((size) => (
+            {sizeOptions.map((size) => (
               <Chip
                 key={size}
                 label={formatTeamFormat(size)}

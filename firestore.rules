@@ -74,6 +74,25 @@ service cloud.firestore {
       }
     }
 
+    // Reports of objectionable content/users. Write-only for the reporter;
+    // reviewed by the developer in the Firebase console.
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.targetType in ['message', 'user', 'game', 'tournament']
+        && request.resource.data.targetUserId is string
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() <= 50
+        && request.resource.data.details is string
+        && request.resource.data.details.size() <= 500;
+      allow read, update, delete: if false;
+    }
+
+    // Each user's private block list
+    match /blocks/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
     // Spot → Google place ID matches, written only by the getSpotHours Cloud Function
     match /places/{spotKey} {
       allow read: if signedIn();
@@ -92,6 +111,13 @@ service cloud.firestore {
           && request.resource.data.participantIds.size() <= resource.data.maxParticipants;
       }
 
+      // Scorekeepers (appointed by the organizer) may only record match results.
+      function isScoreReport() {
+        return request.auth.uid in resource.data.get('scorekeeperIds', [])
+          && resource.data.status == 'in_progress'
+          && changedOnly(['bracket', 'status']);
+      }
+
       allow read: if signedIn();
       allow create: if signedIn()
         && request.resource.data.createdBy == request.auth.uid
@@ -99,6 +125,7 @@ service cloud.firestore {
       allow update: if signedIn() && (
         (isOrganizer() && request.resource.data.createdBy == resource.data.createdBy)
         || isRegistrationChange()
+        || isScoreReport()
       );
       allow delete: if isOrganizer();
     }

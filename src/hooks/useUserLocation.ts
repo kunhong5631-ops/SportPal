@@ -57,6 +57,27 @@ export async function locateUser(): Promise<LngLat | null> {
   }
 }
 
+/**
+ * Instant best guess for showing the map without waiting on GPS: the last
+ * known position of any age (or null). A fresh fix is requested in the
+ * background and updates useUserLocation() when it arrives.
+ */
+export async function quickLocateUser(): Promise<LngLat | null> {
+  try {
+    const { granted } = await Location.requestForegroundPermissionsAsync();
+    if (!granted) return null;
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })
+      .then((pos) => setLocation(pos.coords))
+      .catch(() => {});
+    const lastKnown = await Location.getLastKnownPositionAsync();
+    if (lastKnown && !currentLocation) setLocation(lastKnown.coords);
+    return currentLocation;
+  } catch (e) {
+    console.warn("Could not get user location", e);
+    return currentLocation;
+  }
+}
+
 export function useUserLocation(): LngLat | null {
   return useSyncExternalStore(subscribe, () => currentLocation);
 }

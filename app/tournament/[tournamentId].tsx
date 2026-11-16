@@ -4,6 +4,7 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,22 +12,27 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import SpotHours from "../../src/components/games/SpotHours";
+import AddScorekeeperSheet from "../../src/components/tournaments/AddScorekeeperSheet";
 import BracketView from "../../src/components/tournaments/BracketView";
 import RegisterTeamModal from "../../src/components/tournaments/RegisterTeamModal";
+import ReportScoreSheet from "../../src/components/tournaments/ReportScoreSheet";
 import {
   formatTeamFormat,
   TOURNAMENT_STATUS_META,
 } from "../../src/components/tournaments/TournamentCard";
 import Button from "../../src/components/ui/Button";
+import Chip from "../../src/components/ui/Chip";
 import Pill from "../../src/components/ui/Pill";
 import ScreenHeader from "../../src/components/ui/ScreenHeader";
+import { useModeration } from "../../src/hooks/useModeration";
 import { useNow } from "../../src/hooks/useNow";
 import { useUserProfiles } from "../../src/hooks/useUserProfiles";
 import {
   deleteTournament,
   joinTournamentSolo,
   leaveTournament,
-  reportMatchWinner,
+  removeScorekeeper,
+  reportMatchScore,
   startTournament,
   subscribeToTournament,
 } from "../../src/lib/tournaments";
@@ -39,7 +45,7 @@ import { formatDayLabel, formatRelative, formatTime } from "../../src/utils/form
 import DirectionsButton from "../../src/components/games/DirectionsButton";
 import { countTeams } from "../../src/utils/teamAssignment";
 
-type Busy = "join" | "leave" | "start" | "cancel" | "report" | null;
+type Busy = "join" | "leave" | "start" | "cancel" | null;
 
 export default function TournamentScreen() {
   const { tournamentId } = useLocalSearchParams<{ tournamentId: string }>();
@@ -50,6 +56,9 @@ export default function TournamentScreen() {
   const [tournament, setTournament] = useState<Tournament | null | undefined>(undefined);
   const [teamModalVisible, setTeamModalVisible] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
+  const [scoringMatch, setScoringMatch] = useState<BracketMatch | null>(null);
+  const [scorekeeperSheetVisible, setScorekeeperSheetVisible] = useState(false);
+  const moderation = useModeration();
 
   useEffect(() => {
     if (!tournamentId) return;
@@ -60,7 +69,9 @@ export default function TournamentScreen() {
   }, [tournamentId]);
 
   const profiles = useUserProfiles(
-    tournament ? [tournament.createdBy, ...tournament.participantIds] : [],
+    tournament
+      ? [tournament.createdBy, ...tournament.participantIds, ...tournament.scorekeeperIds]
+      : [],
   );
 
   if (tournament === undefined) {
@@ -105,6 +116,8 @@ export default function TournamentScreen() {
   const nameOf = (id: string) =>
     id === uid ? "You" : (profiles.get(id)?.displayName ?? "Player");
   const organizerName = isOrganizer ? "you" : profiles.get(tournament.createdBy)?.displayName;
+  const canKeepScore = isOrganizer || tournament.scorekeeperIds.includes(uid);
+  const scoringOpen = canKeepScore && tournament.status === "in_progress";
 
   const run = async (kind: Exclude<Busy, null>, title: string, action: () => Promise<unknown>) => {
     setBusy(kind);
@@ -160,19 +173,32 @@ export default function TournamentScreen() {
       },
     ]);
 
-  const handlePickWinner = (match: BracketMatch, winnerId: string) => {
-    const teamName = tournament.teams.find((t) => t.id === winnerId)?.name ?? "this team";
-    Alert.alert("Report result", `${teamName} won this match?`, [
-      { text: "Cancel", style: "cancel" },
+  const teamName = (id: string | null) =>
+    tournament.teams.find((t) => t.id === id)?.name ?? "TBD";
+
+  const submitScore = (scoreA: number, scoreB: number) =>
+    scoringMatch
+      ? reportMatchScore(
+          tournament.id,
+          scoringMatch.roundIndex,
+          scoringMatch.matchIndex,
+          scoreA,
+          scoreB,
+        )
+      : Promise.resolve();
+
+  const handleRemoveScorekeeper = (id: string) =>
+    Alert.alert("Remove scorekeeper?", `${nameOf(id)} won't be able to enter scores.`, [
+      { text: "Keep", style: "cancel" },
       {
-        text: "Confirm",
+        text: "Remove",
+        style: "destructive",
         onPress: () =>
-          run("report", "Couldn't report result", () =>
-            reportMatchWinner(tournament.id, match.roundIndex, match.matchIndex, winnerId),
+          removeScorekeeper(tournament.id, id).catch((e) =>
+            showError("Couldn't remove scorekeeper", e),
           ),
       },
     ]);
-  };
 
   return (
     <View style={styles.container}>
@@ -311,20 +337,16 @@ export default function TournamentScreen() {
         {tournament.bracket.length > 0 && (
           <View style={styles.bracketSection}>
             <Text style={[styles.sectionTitle, styles.padded]}>Bracket</Text>
-            {isOrganizer && tournament.status === "in_progress" && (
+            {scoringOpen && (
               <Text style={[styles.hint, styles.padded]}>
-                Tap the winning team in a highlighted match to advance them.
+                Tap a highlighted match to enter its final score. The winner advances.
               </Text>
             )}
             <BracketView
               bracket={tournament.bracket}
               teams={tournament.teams}
               myTeamId={myTeam?.id}
-              onPickWinner={
-                isOrganizer && tournament.status === "in_progress" && busy !== "report"
-                  ? handlePickWinner
-                  : undefined
-              }
+              onSelectMatch={scoringOpen ? setScoringMatch : undefined}
             />
           </View>
         )}
@@ -346,6 +368,58 @@ export default function TournamentScreen() {
           </Section>
         )}
 
+        {(isOrganizer || tournament.scorekeeperIds.length > 0) && (
+          <Section title="Scorekeepers">
+            <Text style={styles.hint}>
+              {isOrganizer
+                ? "You can always enter scores. Add people to help keep score."
+                : "These people can enter match scores."}
+            </Text>
+            {tournament.scorekeeperIds.length > 0 && (
+              <View style={styles.chips}>
+                {tournament.scorekeeperIds.map((id) => (
+                  <Chip
+                    key={id}
+                    label={nameOf(id)}
+                    selected
+                    color={COLORS.primary}
+                    removable={isOrganizer}
+                    onPress={isOrganizer ? () => handleRemoveScorekeeper(id) : undefined}
+                  />
+                ))}
+              </View>
+            )}
+            {isOrganizer && tournament.status !== "completed" && (
+              <Button
+                title="Add scorekeeper"
+                icon="person-add-outline"
+                variant="outline"
+                size="sm"
+                onPress={() => setScorekeeperSheetVisible(true)}
+                style={styles.alignStart}
+              />
+            )}
+          </Section>
+        )}
+
+        {!isOrganizer && (
+          <Pressable
+            onPress={() =>
+              moderation.report({
+                type: "tournament",
+                tournamentId: tournament.id,
+                userId: tournament.createdBy,
+                title: tournament.title,
+              })
+            }
+            hitSlop={8}
+            style={styles.reportLink}
+            accessibilityRole="button"
+          >
+            <Text style={styles.reportText}>Report this tournament</Text>
+          </Pressable>
+        )}
+
         {isOrganizer && (
           <Section title="Organizer">
             <Button
@@ -357,6 +431,27 @@ export default function TournamentScreen() {
           </Section>
         )}
       </ScrollView>
+
+      {moderation.reportSheet}
+
+      {scoringMatch && (
+        <ReportScoreSheet
+          key={scoringMatch.id}
+          visible
+          onClose={() => setScoringMatch(null)}
+          teamAName={teamName(scoringMatch.teamAId)}
+          teamBName={teamName(scoringMatch.teamBId)}
+          onSubmit={submitScore}
+        />
+      )}
+
+      {isOrganizer && (
+        <AddScorekeeperSheet
+          visible={scorekeeperSheetVisible}
+          onClose={() => setScorekeeperSheetVisible(false)}
+          tournament={tournament}
+        />
+      )}
 
       {hasJoined === false && registering && (
         <RegisterTeamModal
@@ -452,4 +547,8 @@ const styles = StyleSheet.create({
   actions: { gap: 10, marginTop: 4 },
   fullText: { fontSize: 14, color: COLORS.textMuted, textAlign: "center" },
   hint: { fontSize: 12, color: COLORS.textFaint },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  alignStart: { alignSelf: "flex-start" },
+  reportLink: { alignSelf: "center", marginTop: 28, padding: 4 },
+  reportText: { fontSize: 12, color: COLORS.textFaint, textDecorationLine: "underline" },
 });
