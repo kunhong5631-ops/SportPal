@@ -111,8 +111,7 @@ export const MAX_TEAMS_OPTIONS = [4, 8, 16];
 export const DEFAULT_CENTER: LngLat = [-76.1474, 43.0481]; // Syracuse, NY
 export const DEFAULT_ZOOM = 12;
 
-// Public legal pages (docs/ published with GitHub Pages).
-// TODO before release: replace with your real GitHub Pages address.
-export const LEGAL_SITE_URL = "https://YOUR-GITHUB-USERNAME.github.io/sportPals";
+// Public legal pages, hosted with GitHub Pages from the kunhong5631-ops/SportPals repo
+export const LEGAL_SITE_URL = "https://kunhong5631-ops.github.io/SportPals";
 export const TERMS_URL = `${LEGAL_SITE_URL}/terms`;
 export const PRIVACY_URL = `${LEGAL_SITE_URL}/privacy-policy`;
